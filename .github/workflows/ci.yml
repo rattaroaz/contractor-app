@@ -5,6 +5,10 @@ on:
     branches: [main, "cursor/**", "phase-*", "feat/**"]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
