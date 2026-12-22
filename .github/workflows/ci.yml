@@ -96,7 +96,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client poppler-utils
-          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -c "CREATE ROLE ca_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "CREATE ROLE ca_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE contractor_phase8 TO ca_app;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO ca_app;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE ca_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ca_app;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE ca_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ca_app;"
       - name: Verify pdftotext
         run: |
           command -v pdftotext
