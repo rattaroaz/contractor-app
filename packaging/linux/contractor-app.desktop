@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Contractor App
+Comment=Local-first contractor production
+Exec=contractor-app %f
+Icon=contractor-app
+Terminal=false
+Categories=Office;ProjectManagement;
+MimeType=application/vnd.contractor-app.backup;application/vnd.contractor-app.pack;application/x-sqlite3;
+StartupNotify=true

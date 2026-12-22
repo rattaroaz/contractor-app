@@ -1,0 +1,8 @@
+# Asynchronous disaster-recovery replica. Non-zero RPO. Not HA failover.
+dbs:
+  - path: /var/lib/ca-server/server.sqlite
+    replicas:
+      - path: /var/lib/ca-server/litestream
+      # - type: s3
+      #   bucket: contractor-backups
+      #   path: server

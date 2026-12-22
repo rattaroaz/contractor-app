@@ -1,0 +1,2 @@
+Produced by the Phase 10 desktop binary version 0.11.0 at commit 08800058123bc6e69543ce414859458715e8cb1b.
+The binary completed first-run, opened CRM/estimating/billing/documents/integrations/inbox/packs, and installed the Painting trade pack.

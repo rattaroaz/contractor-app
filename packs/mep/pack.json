@@ -1,0 +1,43 @@
+{
+  "id": "mep",
+  "name": "MEP / Field Service",
+  "version": "1.0.0",
+  "min_app_version": "0.8.0",
+  "dependencies": [],
+  "terminology": {"Job": "Service Ticket"},
+  "agent_guidance": "Field service tickets track dispatch, equipment assets, and memberships.",
+  "entities": [
+    {"api_name": "service_tickets", "label_singular": "Service ticket", "label_plural": "Service tickets", "fields": [{"api_name": "issue", "label": "Issue", "field_type": "long_text", "is_required": true}]},
+    {"api_name": "installed_equipment", "label_singular": "Installed equipment", "label_plural": "Installed equipment", "fields": [{"api_name": "serial", "label": "Serial", "field_type": "text", "is_required": true}]},
+    {"api_name": "maintenance_agreements", "label_singular": "Maintenance agreement", "label_plural": "Maintenance agreements", "fields": [{"api_name": "plan_name", "label": "Plan", "field_type": "text", "is_required": true}]},
+    {"api_name": "truck_stock", "label_singular": "Truck stock item", "label_plural": "Truck stock inventory", "fields": [{"api_name": "sku", "label": "SKU", "field_type": "text", "is_required": true}, {"api_name": "qty", "label": "Qty", "field_type": "integer"}]}
+  ],
+  "workflows": [
+    {
+      "entity": "jobs",
+      "name": "Field service",
+      "states": ["Call Intake", "Dispatch", "On-Site Diagnostic", "Good/Better/Best Quote", "Repair/Install", "Invoice & Collect"],
+      "transitions": [
+        ["Call Intake", "Dispatch"],
+        ["Dispatch", "On-Site Diagnostic"],
+        ["On-Site Diagnostic", "Good/Better/Best Quote"],
+        ["Good/Better/Best Quote", "Repair/Install"],
+        ["Repair/Install", "Invoice & Collect"]
+      ]
+    }
+  ],
+  "formulas": [
+    {
+      "name": "FlatRatePrice",
+      "expression": "(TaskHours * BillableShopRate) + (PartCost * TieredMarkup) + DispatchFee",
+      "sample": {"TaskHours": 2, "BillableShopRate": 125, "PartCost": 80, "TieredMarkup": 1.5, "DispatchFee": 89},
+      "expected": 459
+    }
+  ],
+  "documents": [
+    {"name": "Service Call Summary", "kind": "proposal", "body": "Service call summary"},
+    {"name": "Good-Better-Best Proposal", "kind": "proposal", "body": "Good better best proposal"},
+    {"name": "Equipment Inspection Checklist", "kind": "proposal", "body": "Equipment inspection checklist"},
+    {"name": "Membership Renewal", "kind": "contract", "body": "Membership renewal"}
+  ]
+}

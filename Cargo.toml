@@ -1,0 +1,128 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/core-domain",
+    "crates/app-commands",
+    "crates/agent-mcp",
+    "crates/storage-core",
+    "crates/storage-sqlite",
+    "crates/sync-protocol",
+    "crates/sync-client",
+    "crates/test-support",
+    "crates/ui-adapters",
+    "crates/doc-engine",
+    "crates/files",
+    "crates/formula",
+    "crates/takeoff",
+    "crates/doc-templates",
+    "crates/costing",
+    "crates/custom-engine",
+    "crates/plugin-host",
+    "crates/security",
+    "crates/storage-pg",
+    "crates/integrations",
+    "apps/desktop-app",
+    "apps/server-app",
+    "spikes/craft-probe",
+]
+
+[workspace.package]
+version = "1.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+repository = "https://cursor.com/codebase/rattaroaz/contractor-app"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "allow"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+ca-core-domain = { path = "crates/core-domain" }
+ca-app-commands = { path = "crates/app-commands" }
+ca-agent-mcp = { path = "crates/agent-mcp" }
+ca-storage-core = { path = "crates/storage-core" }
+ca-storage-sqlite = { path = "crates/storage-sqlite" }
+ca-sync-protocol = { path = "crates/sync-protocol" }
+ca-sync-client = { path = "crates/sync-client" }
+ca-test-support = { path = "crates/test-support" }
+ca-ui-adapters = { path = "crates/ui-adapters" }
+ca-doc-engine = { path = "crates/doc-engine" }
+ca-files = { path = "crates/files" }
+ca-formula = { path = "crates/formula" }
+ca-takeoff = { path = "crates/takeoff" }
+ca-doc-templates = { path = "crates/doc-templates" }
+ca-costing = { path = "crates/costing" }
+ca-custom-engine = { path = "crates/custom-engine" }
+ca-plugin-host = { path = "crates/plugin-host" }
+ca-security = { path = "crates/security" }
+ca-storage-pg = { path = "crates/storage-pg" }
+ca-integrations = { path = "crates/integrations" }
+
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = { version = "=1.0.157" }
+thiserror = { version = "=2.0.18" }
+uuid = { version = "=1.18.1", features = ["v7", "serde"] }
+chrono = { version = "=0.4.45", features = ["clock", "std", "serde"] }
+chrono-tz = { version = "=0.10.4" }
+rust_decimal = { version = "=1.39.0", features = ["serde"] }
+sha2 = { version = "=0.10.9" }
+hex = { version = "=0.4.3" }
+toml = { version = "=1.2.3" }
+subtle = { version = "=2.6.1" }
+rand = { version = "=0.9.5" }
+rusqlite = { version = "=0.41.0", features = ["bundled", "backup"] }
+tempfile = { version = "=3.23.0" }
+proptest = { version = "=1.9.0" }
+png = { version = "=0.18.1" }
+rmcp = { version = "=3.16.0", default-features = false }
+unicode-normalization = { version = "=0.1.25" }
+argon2 = { version = "=0.5.3" }
+hmac = { version = "=0.12.1" }
+sha1 = { version = "=0.10.6" }
+tokio = { version = "=1.48.0", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "io-util"] }
+axum = { version = "=0.8.4", features = ["ws", "json", "macros"] }
+tracing = { version = "=0.1.41" }
+tracing-subscriber = { version = "=0.3.20", features = ["env-filter", "fmt"] }
+clap = { version = "=4.5.48", features = ["derive", "env"] }
+sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres"] }
+axum-server = { version = "=0.8.0", features = ["tls-rustls"] }
+aes-gcm = { version = "=0.10.3" }
+
+# craft-libs pinned by full commit SHA (docs/craft-libs-pin.md).
+craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851", default-features = false }
+craft-docx = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-csv = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-dxf = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-dwg = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-print = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851", default-features = false }
+craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-ical = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-ipc = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+craft-ai-core = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851" }
+egui = { version = "=0.38.1", default-features = false }
+eframe = { version = "=0.38.1", default-features = false, features = ["wgpu", "x11", "wayland", "default_fonts"] }
+
+# Mirror of storytold/craft-libs [patch.crates-io] at the pinned SHA.
+# Cargo ignores patches declared by dependencies (P-32). Vendor path patches are required
+# because craft-pdf write refuses an unpatched krilla (`CRAFT_UNWIND_POISONING` and friends).
+# The vendor trees live in the `vendor/craft-libs` submodule at the same SHA.
+[patch.crates-io]
+krilla = { path = "vendor/craft-libs/vendor/krilla" }
+hayro = { path = "vendor/craft-libs/vendor/hayro" }
+hayro-interpret = { path = "vendor/craft-libs/vendor/hayro-interpret" }
+hayro-syntax = { path = "vendor/craft-libs/vendor/hayro-syntax" }
+hayro-jbig2 = { path = "vendor/craft-libs/vendor/hayro-jbig2" }
+hayro-cmap = { path = "vendor/craft-libs/vendor/hayro-cmap" }
+hayro-postscript = { path = "vendor/craft-libs/vendor/hayro-postscript" }
+vello_common = { path = "vendor/craft-libs/vendor/vello_common" }
+vello_cpu = { path = "vendor/craft-libs/vendor/vello_cpu" }
+kurbo = { path = "vendor/craft-libs/vendor/kurbo" }
+# egui/winit git patches from craft-libs are intentionally not mirrored after the
+# Phase 0.C Kill/Fallback Gate. UI uses upstream egui 0.38.1. See docs/adr/ADR-0001-craft-libs-adoption.md.
+# Vendor path patches remain because headless craft-pdf requires the patched krilla/hayro backends.

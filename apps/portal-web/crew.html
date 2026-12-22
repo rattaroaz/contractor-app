@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crew portal</title>
+  <link rel="manifest" href="/portal/manifest.webmanifest">
+  <link rel="stylesheet" href="/portal/app.css">
+</head>
+<body>
+  <header>
+    <h1>Today's assignments</h1>
+  </header>
+  <main>
+    <section aria-labelledby="assign-heading">
+      <h2 id="assign-heading">Jobs</h2>
+      <ul id="assignments"></ul>
+    </section>
+    <form id="clock-form">
+      <label for="job-id">Job</label>
+      <input id="job-id" name="job_id" required>
+      <label for="cost-code">Cost code</label>
+      <input id="cost-code" name="cost_code_id">
+      <button type="submit">Clock in</button>
+    </form>
+    <form id="log-form">
+      <label for="log-notes">Daily log</label>
+      <textarea id="log-notes" name="notes"></textarea>
+      <label for="photo">Photo</label>
+      <input id="photo" name="photo" type="file" accept="image/*" capture="environment">
+      <button type="submit">Submit log</button>
+    </form>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="/portal/app.js" data-portal="crew"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "Contract",
+  "kind": "contract",
+  "page": {"size": "letter", "margins": [72, 72, 72, 72]},
+  "header": "{{company.name}}",
+  "footer": "{{company.footer}}",
+  "client_document": true,
+  "blocks": [
+    {"type": "text", "text": "Contract {{contract.number}}", "required": ["contract.number"]},
+    {"type": "text", "text": "Client {{client.name}}  Job {{job.number}}"},
+    {"type": "text", "text": "Contract value {{contract.value|currency}}"},
+    {"type": "text", "text": "{{contract.terms}}"},
+    {"type": "signature", "role": "Client"},
+    {"type": "signature", "role": "Contractor"}
+  ]
+}

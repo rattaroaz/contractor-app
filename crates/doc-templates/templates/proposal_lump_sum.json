@@ -1,0 +1,19 @@
+{
+  "name": "Proposal lump sum",
+  "kind": "proposal",
+  "page": {"size": "letter", "margins": [72, 72, 72, 72]},
+  "header": "{{company.name}}  {{company.address}}",
+  "footer": "{{company.footer}}  License {{company.license}}",
+  "client_document": true,
+  "blocks": [
+    {"type": "image", "src": "{{company.logo}}"},
+    {"type": "text", "text": "Proposal {{proposal.number}} for {{client.name}}", "required": ["client.name", "proposal.number"]},
+    {"type": "text", "text": "Job {{job.number}}  {{job.name}}"},
+    {"type": "text", "text": "{{proposal.intro}}"},
+    {"type": "line_items", "hide_unit_prices": true, "show_if": "[detail_level] = \"lump_sum\""},
+    {"type": "line_items", "show_if": "[detail_level] != \"lump_sum\""},
+    {"type": "totals"},
+    {"type": "text", "text": "{{proposal.terms}}"},
+    {"type": "signature", "role": "Client"}
+  ]
+}

@@ -1,0 +1,3 @@
+[submodule "vendor/craft-libs"]
+	path = vendor/craft-libs
+	url = https://github.com/storytold/craft-libs

@@ -1,0 +1,13 @@
+{
+  "name": "Sub work order",
+  "kind": "sub_work_order",
+  "header": "{{company.name}}",
+  "footer": "{{company.footer}}",
+  "client_document": true,
+  "blocks": [
+    {"type": "text", "text": "Work order for {{job.name}}"},
+    {"type": "text", "text": "Prices masked for subcontractor copy"},
+    {"type": "line_items", "hide_unit_prices": true},
+    {"type": "signature", "role": "Subcontractor"}
+  ]
+}

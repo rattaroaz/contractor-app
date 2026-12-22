@@ -1,0 +1,50 @@
+{
+  "id": "roofing",
+  "name": "Roofing & Exterior",
+  "version": "1.0.0",
+  "min_app_version": "0.8.0",
+  "dependencies": [],
+  "terminology": {"Job": "Job"},
+  "agent_guidance": "Roofing jobs track measurements, insurance supplements, and crew tear-off logs.",
+  "entities": [
+    {"api_name": "roof_measurements", "label_singular": "Roof measurement", "label_plural": "Roof measurements", "fields": [{"api_name": "squares", "label": "Squares", "field_type": "decimal", "is_required": true}, {"api_name": "pitch", "label": "Pitch", "field_type": "text"}]},
+    {"api_name": "insurance_claims", "label_singular": "Insurance claim", "label_plural": "Insurance claims", "fields": [{"api_name": "claim_number", "label": "Claim", "field_type": "text", "is_required": true}]},
+    {"api_name": "material_drop_orders", "label_singular": "Material drop order", "label_plural": "Material drop orders", "fields": [{"api_name": "supplier", "label": "Supplier", "field_type": "text", "is_required": true}]},
+    {"api_name": "crew_tearoff_logs", "label_singular": "Crew tear-off log", "label_plural": "Crew tear-off logs", "fields": [{"api_name": "crew", "label": "Crew", "field_type": "text", "is_required": true}]}
+  ],
+  "workflows": [
+    {
+      "entity": "jobs",
+      "name": "Roofing production",
+      "states": ["Inspection", "Measurement & Quote", "Insurance/Supplement", "Material Drop", "Install", "Final Inspection", "Collect"],
+      "transitions": [
+        ["Inspection", "Measurement & Quote"],
+        ["Measurement & Quote", "Insurance/Supplement"],
+        ["Insurance/Supplement", "Material Drop"],
+        ["Material Drop", "Install"],
+        ["Install", "Final Inspection"],
+        ["Final Inspection", "Collect"]
+      ]
+    }
+  ],
+  "formulas": [
+    {
+      "name": "SquaresWithWaste",
+      "expression": "RoofAreaSqFt / 100 * (1 + PitchWasteFactor)",
+      "sample": {"RoofAreaSqFt": 2400, "PitchWasteFactor": 0.15},
+      "expected": 27.6
+    },
+    {
+      "name": "Bundles",
+      "expression": "ceil(SquaresWithWaste * 3)",
+      "sample": {"SquaresWithWaste": 27.6},
+      "expected": 83
+    }
+  ],
+  "documents": [
+    {"name": "Photo Inspection Report", "kind": "proposal", "body": "Photo inspection report"},
+    {"name": "Insurance Supplement Breakdown", "kind": "invoice", "body": "Insurance supplement breakdown"},
+    {"name": "Crew Labor Order", "kind": "work_order", "body": "Crew labor order"},
+    {"name": "Workmanship Warranty", "kind": "contract", "body": "Workmanship warranty"}
+  ]
+}

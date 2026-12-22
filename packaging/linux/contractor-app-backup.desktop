@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Contractor App Backup
+Comment=Open a Contractor App backup
+Exec=contractor-app %f
+Icon=contractor-app
+Terminal=false
+MimeType=application/vnd.contractor-app.backup;
+NoDisplay=true

@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "cursor/**", "phase-*", "feat/**"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: rustfmt, clippy
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Dependency rules
+        shell: bash
+        run: bash scripts/check-deps.sh
+      - name: cargo-deny
+        run: cargo deny check
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ca_migrator
+          POSTGRES_PASSWORD: migrator
+          POSTGRES_DB: contractor_phase8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ca_migrator"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      CA_PG_URL: postgres://ca_migrator:migrator@127.0.0.1:5432/contractor_phase8
+      CA_PG_APP_URL: postgres://ca_app:app@127.0.0.1:5432/contractor_phase8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Create application role
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -c "CREATE ROLE ca_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS;"
+      - name: PostgreSQL tests
+        run: cargo test --workspace --locked

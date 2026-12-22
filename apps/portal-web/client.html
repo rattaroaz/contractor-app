@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client portal</title>
+  <link rel="manifest" href="/portal/manifest.webmanifest">
+  <link rel="stylesheet" href="/portal/app.css">
+</head>
+<body>
+  <header>
+    <h1>Your project</h1>
+  </header>
+  <main>
+    <section>
+      <h2>Proposals</h2>
+      <ul id="proposals"></ul>
+      <button type="button" id="approve">Approve proposal</button>
+    </section>
+    <section>
+      <h2>Sign</h2>
+      <form id="sign-form">
+        <label for="typed-name">Typed name</label>
+        <input id="typed-name" name="typed_name" required>
+        <label><input id="consent" type="checkbox" required> I agree to sign electronically</label>
+        <button type="submit">Sign</button>
+      </form>
+    </section>
+    <section>
+      <h2>Invoices</h2>
+      <ul id="invoices"></ul>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="/portal/app.js" data-portal="client"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Build release binaries
+        run: cargo build --release --locked -p ca-desktop -p ca-server
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: bash scripts/package/linux.sh && bash scripts/package/server.sh && bash scripts/package/sbom.sh dist/sbom.json
+      - name: Windows packaging config
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/package/windows.sh
+      - name: macOS packaging config
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/package/macos.sh
+      - name: Checksums
+        shell: bash
+        run: |
+          mkdir -p dist
+          find dist -type f -maxdepth 3 -print0 | xargs -0 sha256sum > dist/SHA256SUMS || true
+      - name: Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            dist/**/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release stays draft until approved
+        run: echo "P11-37: do not publish or announce without explicit approval."

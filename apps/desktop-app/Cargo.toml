@@ -1,0 +1,47 @@
+[package]
+name = "ca-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "ca_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ca-desktop"
+path = "src/main.rs"
+
+[[bin]]
+name = "contractor-app"
+path = "src/bin/contractor-app.rs"
+
+[dependencies]
+ca-app-commands = { workspace = true }
+ca-agent-mcp = { workspace = true }
+ca-core-domain = { workspace = true }
+ca-files = { workspace = true }
+ca-storage-core = { workspace = true }
+ca-storage-sqlite = { workspace = true }
+ca-sync-client = { workspace = true }
+ca-sync-protocol = { workspace = true }
+ca-ui-adapters = { workspace = true }
+ca-doc-engine = { workspace = true }
+ca-formula = { workspace = true }
+ca-takeoff = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+rusqlite = { workspace = true }

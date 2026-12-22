@@ -1,0 +1,28 @@
+[package]
+name = "craft-probe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "craft-probe"
+path = "src/main.rs"
+
+[dependencies]
+ca-doc-engine = { workspace = true }
+ca-files = { workspace = true }
+craft-ai-core = { workspace = true }
+craft-ipc = { workspace = true }
+rmcp = { workspace = true }
+craft-ical = { workspace = true }
+craft-dwg = { workspace = true }
+egui = { workspace = true }
+eframe = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+png = { workspace = true }

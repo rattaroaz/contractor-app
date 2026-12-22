@@ -1,0 +1,44 @@
+[package]
+name = "ca-app-commands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ca-core-domain = { workspace = true }
+ca-storage-core = { workspace = true }
+ca-storage-sqlite = { workspace = true }
+ca-sync-protocol = { workspace = true }
+ca-sync-client = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+chrono = { workspace = true }
+ca-formula = { workspace = true }
+ca-takeoff = { workspace = true }
+ca-doc-engine = { workspace = true }
+ca-doc-templates = { workspace = true }
+ca-files = { workspace = true }
+ca-costing = { workspace = true }
+ca-custom-engine = { workspace = true }
+ca-plugin-host = { workspace = true }
+ca-security = { workspace = true }
+ca-integrations = { workspace = true }
+rust_decimal = { workspace = true }
+
+[dev-dependencies]
+ca-integrations = { workspace = true }
+ca-security = { workspace = true }
+ca-storage-sqlite = { workspace = true }
+ca-test-support = { workspace = true }
+tempfile = { workspace = true }
+rusqlite = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }

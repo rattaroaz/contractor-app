@@ -1,0 +1,13 @@
+{
+  "name": "Purchase order",
+  "kind": "purchase_order",
+  "header": "{{company.name}}",
+  "footer": "{{company.footer}}",
+  "client_document": true,
+  "blocks": [
+    {"type": "text", "text": "Purchase order {{job.number}}"},
+    {"type": "line_items"},
+    {"type": "totals"},
+    {"type": "signature", "role": "Vendor"}
+  ]
+}

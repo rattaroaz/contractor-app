@@ -1,0 +1,23 @@
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      CA_BACKEND: sqlite
+      CA_DATABASE: /var/lib/ca-server/server.sqlite
+      CA_DATA_DIR: /var/lib/ca-server
+      CA_LISTEN: 0.0.0.0:8742
+      CA_ALLOW_PLAIN_HTTP_LAN: "true"
+    volumes:
+      - sqlite:/var/lib/ca-server
+    ports:
+      - "8742:8742"
+  litestream:
+    image: litestream/litestream:0.3
+    volumes:
+      - sqlite:/var/lib/ca-server
+      - ./litestream.yml:/etc/litestream.yml
+    command: replicate -config /etc/litestream.yml
+volumes:
+  sqlite:

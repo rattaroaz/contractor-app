@@ -1,0 +1,211 @@
+-- Phase 6 purchasing, receiving, vendor bills, expenses, and match settings.
+
+CREATE TABLE company_phase6_settings (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    hours_rounding TEXT NOT NULL DEFAULT 'nearest_quarter_hour',
+    match_qty_tolerance_pct TEXT NOT NULL DEFAULT '0.02',
+    match_price_tolerance_pct TEXT NOT NULL DEFAULT '0.02',
+    spent_alert_bp INTEGER NOT NULL DEFAULT 8500,
+    complete_alert_bp INTEGER NOT NULL DEFAULT 7000,
+    target_margin_bp INTEGER NOT NULL DEFAULT 2000,
+    credit_over_balance_allowed INTEGER NOT NULL DEFAULT 0 CHECK (credit_over_balance_allowed IN (0, 1)),
+    tax_on_gross_vs_net_retainage INTEGER NOT NULL DEFAULT 1,
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE UNIQUE INDEX company_phase6_settings_company_live ON company_phase6_settings (company_id) WHERE deleted_at IS NULL;
+
+CREATE TABLE purchase_orders (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    job_id TEXT REFERENCES jobs (id),
+    vendor_id TEXT NOT NULL,
+    po_number TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'issued', 'partially_received', 'received', 'closed', 'cancelled')),
+    order_date TEXT NOT NULL,
+    expected_date TEXT,
+    ship_to TEXT NOT NULL DEFAULT '',
+    subtotal_minor INTEGER NOT NULL DEFAULT 0,
+    tax_minor INTEGER NOT NULL DEFAULT 0,
+    total_minor INTEGER NOT NULL DEFAULT 0,
+    source_estimate_id TEXT,
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE UNIQUE INDEX purchase_orders_company_number_live ON purchase_orders (company_id, po_number) WHERE deleted_at IS NULL;
+
+CREATE TABLE purchase_order_lines (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    po_id TEXT NOT NULL REFERENCES purchase_orders (id),
+    catalog_item_id TEXT,
+    description TEXT NOT NULL,
+    cost_code_id TEXT,
+    quantity TEXT NOT NULL DEFAULT '1',
+    unit TEXT NOT NULL DEFAULT 'ea',
+    unit_cost_minor INTEGER NOT NULL DEFAULT 0,
+    extended_minor INTEGER NOT NULL DEFAULT 0,
+    received_qty TEXT NOT NULL DEFAULT '0',
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE INDEX purchase_order_lines_po ON purchase_order_lines (po_id);
+
+CREATE TABLE receipts_goods (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    po_id TEXT NOT NULL REFERENCES purchase_orders (id),
+    received_date TEXT NOT NULL,
+    received_by TEXT NOT NULL DEFAULT '',
+    packing_slip_no TEXT NOT NULL DEFAULT '',
+    notes TEXT,
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE INDEX receipts_goods_po ON receipts_goods (po_id);
+
+CREATE TABLE receipt_lines (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    receipt_id TEXT NOT NULL REFERENCES receipts_goods (id),
+    po_line_id TEXT NOT NULL REFERENCES purchase_order_lines (id),
+    quantity_received TEXT NOT NULL DEFAULT '0',
+    quantity_backordered TEXT NOT NULL DEFAULT '0',
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE INDEX receipt_lines_receipt ON receipt_lines (receipt_id);
+
+CREATE TABLE vendor_bills (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    vendor_id TEXT NOT NULL,
+    job_id TEXT REFERENCES jobs (id),
+    po_id TEXT REFERENCES purchase_orders (id),
+    bill_number TEXT NOT NULL,
+    bill_date TEXT NOT NULL,
+    due_date TEXT NOT NULL,
+    subtotal_minor INTEGER NOT NULL DEFAULT 0,
+    tax_minor INTEGER NOT NULL DEFAULT 0,
+    total_minor INTEGER NOT NULL DEFAULT 0,
+    match_status TEXT NOT NULL DEFAULT 'unmatched' CHECK (match_status IN ('unmatched', 'matched', 'exception', 'approved')),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'paid', 'void')),
+    attachment_id TEXT,
+    match_reasons TEXT NOT NULL DEFAULT '',
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE UNIQUE INDEX vendor_bills_company_number_live ON vendor_bills (company_id, vendor_id, bill_number) WHERE deleted_at IS NULL;
+
+CREATE TABLE vendor_bill_lines (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    bill_id TEXT NOT NULL REFERENCES vendor_bills (id),
+    po_line_id TEXT,
+    description TEXT NOT NULL,
+    cost_code_id TEXT,
+    quantity TEXT NOT NULL DEFAULT '1',
+    unit_cost_minor INTEGER NOT NULL DEFAULT 0,
+    extended_minor INTEGER NOT NULL DEFAULT 0,
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE INDEX vendor_bill_lines_bill ON vendor_bill_lines (bill_id);
+
+CREATE TABLE expenses (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES companies (id),
+    job_id TEXT NOT NULL REFERENCES jobs (id),
+    cost_code_id TEXT,
+    vendor_name TEXT NOT NULL DEFAULT '',
+    expense_date TEXT NOT NULL,
+    method TEXT NOT NULL DEFAULT 'card' CHECK (method IN ('card', 'cash', 'other')),
+    amount_minor INTEGER NOT NULL DEFAULT 0,
+    attachment_id TEXT,
+    notes TEXT,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'void')),
+    device_id TEXT NOT NULL,
+    hlc_ts TEXT NOT NULL,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    created_by TEXT,
+    updated_by TEXT,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+    actor_id TEXT NOT NULL,
+    approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+    proposal_id TEXT
+);
+CREATE INDEX expenses_job ON expenses (job_id);

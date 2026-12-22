@@ -1,0 +1,9 @@
+{
+  "name": "Contractor Portal",
+  "short_name": "Portal",
+  "start_url": "/portal/",
+  "display": "standalone",
+  "background_color": "#f7f4ef",
+  "theme_color": "#0f4c5c",
+  "icons": []
+}

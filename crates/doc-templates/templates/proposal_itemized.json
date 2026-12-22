@@ -1,0 +1,19 @@
+{
+  "name": "Proposal itemized",
+  "kind": "proposal",
+  "page": {"size": "letter", "margins": [72, 72, 72, 72]},
+  "header": "{{company.name}}  {{company.address}}",
+  "footer": "{{company.footer}}  License {{company.license}}",
+  "client_document": true,
+  "blocks": [
+    {"type": "image", "src": "{{company.logo}}"},
+    {"type": "text", "text": "Proposal {{proposal.number}} for {{client.name}}", "required": ["client.name", "proposal.number"]},
+    {"type": "text", "text": "Job {{job.number}}  {{job.name}}"},
+    {"type": "text", "text": "{{proposal.intro}}"},
+    {"type": "line_items"},
+    {"type": "totals"},
+    {"type": "text", "text": "Valid until {{proposal.valid_until|date}}"},
+    {"type": "text", "text": "{{proposal.terms}}"},
+    {"type": "signature", "role": "Client"}
+  ]
+}

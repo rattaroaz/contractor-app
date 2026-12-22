@@ -1,0 +1,12 @@
+{
+  "name": "Invoice",
+  "kind": "invoice",
+  "header": "{{company.name}}",
+  "footer": "{{company.footer}}",
+  "client_document": true,
+  "blocks": [
+    {"type": "text", "text": "Invoice for {{client.name}}"},
+    {"type": "totals"},
+    {"type": "signature", "role": "Client"}
+  ]
+}

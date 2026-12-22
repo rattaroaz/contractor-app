@@ -1,0 +1,52 @@
+{
+  "id": "remodel",
+  "name": "Residential Remodel",
+  "version": "1.0.0",
+  "min_app_version": "0.8.0",
+  "dependencies": [],
+  "terminology": {"Job": "Project"},
+  "agent_guidance": "Remodel jobs track selections, allowances, permits, and warranty items.",
+  "entities": [
+    {"api_name": "design_selections", "label_singular": "Design selection", "label_plural": "Design selections", "fields": [{"api_name": "item", "label": "Item", "field_type": "text", "is_required": true}, {"api_name": "actual_cost", "label": "Actual cost", "field_type": "currency"}]},
+    {"api_name": "allowances", "label_singular": "Allowance", "label_plural": "Allowances", "fields": [{"api_name": "budget", "label": "Budget", "field_type": "currency", "is_required": true}]},
+    {"api_name": "permit_milestones", "label_singular": "Permit milestone", "label_plural": "Permit milestones", "fields": [{"api_name": "milestone", "label": "Milestone", "field_type": "text", "is_required": true}]},
+    {"api_name": "client_change_requests", "label_singular": "Client change request", "label_plural": "Client change requests", "fields": [{"api_name": "request", "label": "Request", "field_type": "long_text", "is_required": true}]},
+    {"api_name": "warranty_items", "label_singular": "Warranty item", "label_plural": "Warranty items", "fields": [{"api_name": "item", "label": "Item", "field_type": "text", "is_required": true}]}
+  ],
+  "workflows": [
+    {
+      "entity": "jobs",
+      "name": "Remodel delivery",
+      "states": ["Consultation", "Design/Selections", "Fixed Proposal", "Permit", "Rough-In", "Finishes", "Final Punch", "1-Yr Warranty"],
+      "transitions": [
+        ["Consultation", "Design/Selections"],
+        ["Design/Selections", "Fixed Proposal"],
+        ["Fixed Proposal", "Permit"],
+        ["Permit", "Rough-In"],
+        ["Rough-In", "Finishes"],
+        ["Finishes", "Final Punch"],
+        ["Final Punch", "1-Yr Warranty"]
+      ]
+    }
+  ],
+  "formulas": [
+    {
+      "name": "AllowanceVariance",
+      "expression": "ActualSelectionCost - AllowanceBudget",
+      "sample": {"ActualSelectionCost": 4200, "AllowanceBudget": 3500},
+      "expected": 700
+    },
+    {
+      "name": "ClientDelta",
+      "expression": "Variance * (1 + MarkupPct)",
+      "sample": {"Variance": 700, "MarkupPct": 0.2},
+      "expected": 840
+    }
+  ],
+  "documents": [
+    {"name": "Selection Sheet with Photos", "kind": "proposal", "body": "Selection sheet"},
+    {"name": "Allowance Reconciliation", "kind": "invoice", "body": "Allowance reconciliation"},
+    {"name": "Draw Milestone Invoice", "kind": "invoice", "body": "Draw milestone invoice"},
+    {"name": "Warranty Certificate", "kind": "contract", "body": "Warranty certificate"}
+  ]
+}

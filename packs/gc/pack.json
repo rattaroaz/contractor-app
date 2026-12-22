@@ -1,0 +1,91 @@
+{
+  "id": "gc",
+  "name": "General Contractor",
+  "version": "1.0.0",
+  "min_app_version": "0.8.0",
+  "dependencies": [],
+  "terminology": {"Job": "Project"},
+  "agent_guidance": "GC projects track RFIs, submittals, SOV draws, and lien waivers.",
+  "entities": [
+    {
+      "api_name": "csi_cost_codes",
+      "label_singular": "CSI cost code",
+      "label_plural": "CSI cost codes",
+      "maps_to": "cost_codes",
+      "fields": [{"api_name": "division", "label": "Division", "field_type": "text", "is_required": true}]
+    },
+    {
+      "api_name": "gc_bid_packages",
+      "label_singular": "Bid package",
+      "label_plural": "Bid packages",
+      "maps_to": "bid_packages",
+      "fields": [{"api_name": "package_name", "label": "Package", "field_type": "text", "is_required": true}]
+    },
+    {
+      "api_name": "gc_rfis",
+      "label_singular": "RFI",
+      "label_plural": "RFIs",
+      "maps_to": "rfis",
+      "fields": [{"api_name": "question", "label": "Question", "field_type": "long_text", "is_required": true}]
+    },
+    {
+      "api_name": "gc_submittals",
+      "label_singular": "Submittal",
+      "label_plural": "Submittals",
+      "maps_to": "submittals",
+      "fields": [{"api_name": "title", "label": "Title", "field_type": "text", "is_required": true}]
+    },
+    {
+      "api_name": "gc_sov",
+      "label_singular": "Schedule of values",
+      "label_plural": "Schedules of values",
+      "maps_to": "schedule_of_values",
+      "fields": [{"api_name": "sov_name", "label": "SOV", "field_type": "text"}]
+    },
+    {
+      "api_name": "gc_lien_waivers",
+      "label_singular": "Lien waiver",
+      "label_plural": "Lien waivers",
+      "maps_to": "lien_waivers",
+      "fields": [{"api_name": "waiver_kind", "label": "Kind", "field_type": "single_select", "options": ["Conditional", "Unconditional"]}]
+    }
+  ],
+  "workflows": [
+    {
+      "entity": "jobs",
+      "name": "GC delivery",
+      "states": ["ITB", "Bid Leveling", "Prime Contract", "Subcontracts & COIs", "Progress Draws", "Retainage Release", "Closeout"],
+      "transitions": [
+        ["ITB", "Bid Leveling"],
+        ["Bid Leveling", "Prime Contract"],
+        ["Prime Contract", "Subcontracts & COIs"],
+        ["Subcontracts & COIs", "Progress Draws"],
+        ["Progress Draws", "Retainage Release"],
+        ["Retainage Release", "Closeout"]
+      ]
+    }
+  ],
+  "formulas": [
+    {
+      "name": "DrawAmount",
+      "expression": "(ScheduledValue * PctComplete) - PriorBilled - Retainage",
+      "description": "Progress draw amount",
+      "sample": {"ScheduledValue": 100000, "PctComplete": 0.5, "PriorBilled": 20000, "Retainage": 5000},
+      "expected": 25000
+    },
+    {
+      "name": "BurdenedCost",
+      "expression": "Direct + OverheadPct + Contingency",
+      "description": "Burdened cost",
+      "sample": {"Direct": 80000, "OverheadPct": 8000, "Contingency": 2000},
+      "expected": 90000
+    }
+  ],
+  "documents": [
+    {"name": "AIA-Style Progress Application", "kind": "invoice", "body": "AIA-style progress application"},
+    {"name": "Subcontract Agreement", "kind": "contract", "body": "Subcontract agreement"},
+    {"name": "Conditional Lien Waiver", "kind": "contract", "body": "Conditional lien waiver"},
+    {"name": "Unconditional Lien Waiver", "kind": "contract", "body": "Unconditional lien waiver"},
+    {"name": "Change Order Directive", "kind": "change_order", "body": "Change order directive"}
+  ]
+}

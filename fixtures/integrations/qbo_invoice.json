@@ -1,0 +1,6 @@
+{
+  "Id": "88",
+  "DocNumber": "INV-1001",
+  "TotalAmt": 950.00,
+  "CustomerRef": { "value": "42" }
+}

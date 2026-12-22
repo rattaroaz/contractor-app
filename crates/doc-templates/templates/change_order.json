@@ -1,0 +1,13 @@
+{
+  "name": "Change order",
+  "kind": "change_order",
+  "header": "{{company.name}}",
+  "footer": "{{company.footer}}",
+  "client_document": true,
+  "blocks": [
+    {"type": "text", "text": "Change order for job {{job.number}}"},
+    {"type": "line_items"},
+    {"type": "totals"},
+    {"type": "signature", "role": "Client"}
+  ]
+}

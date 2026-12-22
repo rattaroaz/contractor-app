@@ -1,0 +1,17 @@
+[Unit]
+Description=Contractor App central server
+After=network.target
+
+[Service]
+Type=simple
+User=ca-server
+Group=ca-server
+WorkingDirectory=/var/lib/ca-server
+ExecStart=/usr/local/bin/ca-server --config /etc/ca-server/config.toml serve
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ca-server
+
+[Install]
+WantedBy=multi-user.target

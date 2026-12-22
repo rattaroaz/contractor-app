@@ -1,0 +1,88 @@
+{
+  "id": "painting",
+  "name": "Painting & Finishing",
+  "version": "1.0.0",
+  "min_app_version": "0.8.0",
+  "dependencies": [],
+  "terminology": {"Job": "Job", "Work order": "Sub WO"},
+  "agent_guidance": "Painting jobs track rooms, color sign-off, and masked sub work orders.",
+  "entities": [
+    {
+      "api_name": "paint_rooms",
+      "label_singular": "Room",
+      "label_plural": "Rooms",
+      "fields": [
+        {"api_name": "room_name", "label": "Room", "field_type": "text", "is_required": true},
+        {"api_name": "wall_sqft", "label": "Wall sq ft", "field_type": "area_unit", "is_required": true},
+        {"api_name": "elevation", "label": "Elevation", "field_type": "text"}
+      ]
+    },
+    {
+      "api_name": "surface_prep_profiles",
+      "label_singular": "Surface prep profile",
+      "label_plural": "Surface prep profiles",
+      "fields": [
+        {"api_name": "surface", "label": "Surface", "field_type": "text", "is_required": true},
+        {"api_name": "difficulty", "label": "Difficulty", "field_type": "decimal"}
+      ]
+    },
+    {
+      "api_name": "paint_color_schedules",
+      "label_singular": "Color schedule",
+      "label_plural": "Color schedules",
+      "fields": [
+        {"api_name": "color_name", "label": "Color", "field_type": "text", "is_required": true},
+        {"api_name": "sheen", "label": "Sheen", "field_type": "single_select", "options": ["Flat", "Eggshell", "Satin", "Semi-gloss"]}
+      ]
+    },
+    {
+      "api_name": "sub_crew_assignments",
+      "label_singular": "Sub crew assignment",
+      "label_plural": "Sub crew assignments",
+      "fields": [
+        {"api_name": "crew_name", "label": "Crew", "field_type": "text", "is_required": true},
+        {"api_name": "room_id", "label": "Room", "field_type": "lookup"}
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "entity": "jobs",
+      "name": "Painting production",
+      "states": ["Lead", "Walkthrough", "Estimate", "Color Sign-off", "Sub WO Issued", "Prep/Prime/Finish", "Touch-up Punch", "Final Draw"],
+      "transitions": [
+        ["Lead", "Walkthrough"],
+        ["Walkthrough", "Estimate"],
+        ["Estimate", "Color Sign-off"],
+        ["Color Sign-off", "Sub WO Issued"],
+        ["Sub WO Issued", "Prep/Prime/Finish"],
+        ["Prep/Prime/Finish", "Touch-up Punch"],
+        ["Touch-up Punch", "Final Draw"]
+      ]
+    }
+  ],
+  "formulas": [
+    {
+      "name": "Gallons",
+      "expression": "ceil((WallSqFt * Coats) / SpreadRate * (1 + WastePct))",
+      "description": "Paint gallons with waste",
+      "sample": {"WallSqFt": 350, "Coats": 2, "SpreadRate": 350, "WastePct": 0.1},
+      "expected": 3
+    },
+    {
+      "name": "SubLabor",
+      "expression": "SqFt * SurfaceRate * DifficultyMultiplier",
+      "description": "Sub labor dollars",
+      "sample": {"SqFt": 350, "SurfaceRate": 1.5, "DifficultyMultiplier": 1.2},
+      "expected": 630
+    }
+  ],
+  "documents": [
+    {"name": "Room-by-Room Proposal", "kind": "proposal", "body": "Room-by-room proposal for {{client_name}}"},
+    {"name": "Color Approval Sheet", "kind": "proposal", "body": "Color approval for {{job_name}}"},
+    {"name": "Subcontractor Work Order", "kind": "work_order", "body": "Sub WO prices masked", "mask_prices": true},
+    {"name": "Final Walkthrough Sign-off", "kind": "contract", "body": "Final walkthrough sign-off"}
+  ],
+  "cost_codes": [{"code": "09-90", "name": "Painting", "cost_type": "labor"}],
+  "folder_templates": ["Plans", "Photos", "Color schedules", "Closeout"]
+}

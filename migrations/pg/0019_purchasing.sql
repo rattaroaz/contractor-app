@@ -1,0 +1,211 @@
+-- Phase 6 purchasing, receiving, vendor bills, expenses, and match settings.
+
+CREATE TABLE company_phase6_settings (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  hours_rounding TEXT NOT NULL DEFAULT 'nearest_quarter_hour',
+  match_qty_tolerance_pct TEXT NOT NULL DEFAULT '0.02',
+  match_price_tolerance_pct TEXT NOT NULL DEFAULT '0.02',
+  spent_alert_bp BIGINT NOT NULL DEFAULT 8500,
+  complete_alert_bp BIGINT NOT NULL DEFAULT 7000,
+  target_margin_bp BIGINT NOT NULL DEFAULT 2000,
+  credit_over_balance_allowed BOOLEAN NOT NULL DEFAULT FALSE ,
+  tax_on_gross_vs_net_retainage BIGINT NOT NULL DEFAULT 1,
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE UNIQUE INDEX company_phase6_settings_company_live ON company_phase6_settings (company_id) WHERE deleted_at IS NULL;
+
+CREATE TABLE purchase_orders (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  job_id UUID REFERENCES jobs (id),
+  vendor_id UUID NOT NULL,
+  po_number TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'issued', 'partially_received', 'received', 'closed', 'cancelled')),
+  order_date TEXT NOT NULL,
+  expected_date TEXT ,
+  ship_to TEXT NOT NULL DEFAULT '',
+  subtotal_minor BIGINT NOT NULL DEFAULT 0,
+  tax_minor BIGINT NOT NULL DEFAULT 0,
+  total_minor BIGINT NOT NULL DEFAULT 0,
+  source_estimate_id UUID ,
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE UNIQUE INDEX purchase_orders_company_number_live ON purchase_orders (company_id, po_number) WHERE deleted_at IS NULL;
+
+CREATE TABLE purchase_order_lines (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  po_id UUID NOT NULL REFERENCES purchase_orders (id),
+  catalog_item_id UUID ,
+  description TEXT NOT NULL,
+  cost_code_id UUID ,
+  quantity TEXT NOT NULL DEFAULT '1',
+  unit TEXT NOT NULL DEFAULT 'ea',
+  unit_cost_minor BIGINT NOT NULL DEFAULT 0,
+  extended_minor BIGINT NOT NULL DEFAULT 0,
+  received_qty TEXT NOT NULL DEFAULT '0',
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE INDEX purchase_order_lines_po ON purchase_order_lines (po_id);
+
+CREATE TABLE receipts_goods (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  po_id UUID NOT NULL REFERENCES purchase_orders (id),
+  received_date TEXT NOT NULL,
+  received_by TEXT NOT NULL DEFAULT '',
+  packing_slip_no TEXT NOT NULL DEFAULT '',
+  notes TEXT ,
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE INDEX receipts_goods_po ON receipts_goods (po_id);
+
+CREATE TABLE receipt_lines (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  receipt_id UUID NOT NULL REFERENCES receipts_goods (id),
+  po_line_id UUID NOT NULL REFERENCES purchase_order_lines (id),
+  quantity_received TEXT NOT NULL DEFAULT '0',
+  quantity_backordered TEXT NOT NULL DEFAULT '0',
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE INDEX receipt_lines_receipt ON receipt_lines (receipt_id);
+
+CREATE TABLE vendor_bills (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  vendor_id UUID NOT NULL,
+  job_id UUID REFERENCES jobs (id),
+  po_id UUID REFERENCES purchase_orders (id),
+  bill_number TEXT NOT NULL,
+  bill_date TEXT NOT NULL,
+  due_date TIMESTAMPTZ NOT NULL,
+  subtotal_minor BIGINT NOT NULL DEFAULT 0,
+  tax_minor BIGINT NOT NULL DEFAULT 0,
+  total_minor BIGINT NOT NULL DEFAULT 0,
+  match_status TEXT NOT NULL DEFAULT 'unmatched' CHECK (match_status IN ('unmatched', 'matched', 'exception', 'approved')),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'paid', 'void')),
+  attachment_id UUID ,
+  match_reasons TEXT NOT NULL DEFAULT '',
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE UNIQUE INDEX vendor_bills_company_number_live ON vendor_bills (company_id, vendor_id, bill_number) WHERE deleted_at IS NULL;
+
+CREATE TABLE vendor_bill_lines (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  bill_id UUID NOT NULL REFERENCES vendor_bills (id),
+  po_line_id UUID ,
+  description TEXT NOT NULL,
+  cost_code_id UUID ,
+  quantity TEXT NOT NULL DEFAULT '1',
+  unit_cost_minor BIGINT NOT NULL DEFAULT 0,
+  extended_minor BIGINT NOT NULL DEFAULT 0,
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE INDEX vendor_bill_lines_bill ON vendor_bill_lines (bill_id);
+
+CREATE TABLE expenses (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies (id),
+  job_id UUID NOT NULL REFERENCES jobs (id),
+  cost_code_id UUID ,
+  vendor_name TEXT NOT NULL DEFAULT '',
+  expense_date TEXT NOT NULL,
+  method TEXT NOT NULL DEFAULT 'card' CHECK (method IN ('card', 'cash', 'other')),
+  amount_minor BIGINT NOT NULL DEFAULT 0,
+  attachment_id UUID ,
+  notes TEXT ,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'void')),
+  device_id UUID NOT NULL,
+  hlc_ts TEXT NOT NULL,
+  row_version BIGINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL,
+  deleted_at TIMESTAMPTZ ,
+  created_by UUID ,
+  updated_by UUID ,
+  actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'system')),
+  actor_id UUID NOT NULL,
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  proposal_id UUID 
+);
+CREATE INDEX expenses_job ON expenses (job_id);

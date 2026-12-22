@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subcontractor portal</title>
+  <link rel="manifest" href="/portal/manifest.webmanifest">
+  <link rel="stylesheet" href="/portal/app.css">
+</head>
+<body>
+  <header>
+    <h1>Work orders</h1>
+  </header>
+  <main>
+    <ul id="work-orders"></ul>
+    <form id="coi-form">
+      <label for="expires">COI expiry</label>
+      <input id="expires" name="expires_on" type="date" required>
+      <label for="coi-file">Upload COI</label>
+      <input id="coi-file" name="file" type="file" accept=".pdf,image/*">
+      <button type="submit">Upload</button>
+    </form>
+    <form id="pay-form">
+      <label for="wo-id">Work order</label>
+      <input id="wo-id" name="work_order_id">
+      <button type="submit">Submit pay application</button>
+    </form>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="/portal/app.js" data-portal="sub"></script>
+</body>
+</html>

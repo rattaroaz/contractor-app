@@ -1,0 +1,2 @@
+# App crates forbid unsafe via workspace lints (`unsafe_code = "forbid"`).
+# This file holds clippy configuration that is not a lint level.

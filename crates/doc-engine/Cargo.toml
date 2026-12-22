@@ -1,0 +1,25 @@
+[package]
+name = "ca-doc-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-pdf = { workspace = true, features = ["read", "interpret", "raster", "write", "write-simple-text"] }
+craft-docx = { workspace = true }
+craft-wordmodel = { workspace = true }
+craft-xlsx = { workspace = true }
+craft-csv = { workspace = true }
+craft-dxf = { workspace = true }
+craft-dwg = { workspace = true }
+craft-print = { workspace = true }
+png = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

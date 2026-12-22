@@ -1,0 +1,45 @@
+# Build
+/target/
+/dist/
+**/*.rs.bk
+
+# OS junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+
+# Local databases
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+# Upgrade fixtures produced by the prior release writer (P11-T1)
+!fixtures/upgrade/**/*.sqlite
+!fixtures/upgrade/**/*.sqlite-wal
+!fixtures/upgrade/**/*.sqlite-shm
+
+# Proof artifacts stay out of git (P-22)
+.evidence/
+screenshots/
+recordings/
+**/*.png
+!packaging/**/*.png
+**/*.jpg
+**/*.jpeg
+**/*.webp
+**/*.gif
+**/*.mp4
+**/*.webm
+
+# Local env / secrets
+.env
+.env.*
+*.pem
+
+# Editor
+.idea/
+.vscode/
+*.swp
