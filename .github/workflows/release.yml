@@ -54,4 +54,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Release stays draft until approved
-        run: echo "P11-37: do not publish or announce without explicit approval."
+        run: 'echo "P11-37: do not publish or announce without explicit approval."'
