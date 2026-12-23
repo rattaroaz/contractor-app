@@ -1,0 +1,28 @@
+# Keep text files on LF so Windows checkouts match rustfmt newline_style = "Unix".
+* text=auto eol=lf
+
+# Binary assets tracked in this repository (and related types).
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.sqlite binary
+*.sqlite3 binary
+*.sqlite-wal binary
+*.sqlite-shm binary
+*.db binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.wasm binary
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary

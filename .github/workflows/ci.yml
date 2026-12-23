@@ -5,6 +5,10 @@ on:
     branches: [main, "cursor/**", "phase-*", "feat/**"]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -19,6 +23,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Install Poppler (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - name: Install Poppler (macOS)
+        if: runner.os == 'macOS'
+        run: brew install poppler
+      - name: Install Poppler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Chocolatey's poppler package is source-only and does not put pdftotext.exe on PATH.
+          $version = "26.09.0-0"
+          $url = "https://github.com/oschwartz10612/poppler-windows/releases/download/v$version/Release-$version.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "poppler.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne "7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0") {
+            throw "poppler download checksum mismatch: $hash"
+          }
+          $dest = Join-Path $env:RUNNER_TEMP "poppler"
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          $pdftotext = Get-ChildItem -Path $dest -Recurse -Filter pdftotext.exe | Select-Object -First 1
+          if (-not $pdftotext) { throw "pdftotext.exe not found after extracting Poppler" }
+          Add-Content -Path $env:GITHUB_PATH -Value $pdftotext.DirectoryName
+      - name: Verify pdftotext
+        shell: bash
+        run: |
+          command -v pdftotext
+          pdftotext -v || true
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
           components: rustfmt, clippy
@@ -65,7 +99,15 @@ jobs:
       - name: Create application role
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
-          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -c "CREATE ROLE ca_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS;"
+          sudo apt-get install -y -qq postgresql-client poppler-utils
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "CREATE ROLE ca_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE contractor_phase8 TO ca_app;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO ca_app;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE ca_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ca_app;"
+          PGPASSWORD=migrator psql -h 127.0.0.1 -U ca_migrator -d contractor_phase8 -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES FOR ROLE ca_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ca_app;"
+      - name: Verify pdftotext
+        run: |
+          command -v pdftotext
+          pdftotext -v || true
       - name: PostgreSQL tests
         run: cargo test --workspace --locked

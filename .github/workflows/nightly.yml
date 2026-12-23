@@ -16,4 +16,4 @@ jobs:
       - name: Fuzz budget
         env:
           CA_FUZZ_MS: "15000"
-        run: cargo test --workspace --locked p11_t2_fuzz_parsers_do_not_panic p11_t9_mcp_fuzz_no_panics -- --nocapture
+        run: cargo test --workspace --locked -- p11_t2_fuzz_parsers_do_not_panic p11_t9_mcp_fuzz_no_panics --nocapture
