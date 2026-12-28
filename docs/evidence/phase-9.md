@@ -38,3 +38,6 @@ P9-G2 stays unchecked because the two-desktop P9-T13 scenario was not run end to
 | M6 | Phase 8 evidence SQLite 27 / PostgreSQL 28 | recorded |
 | P9-G1 | fmt/clippy/test | 218 passed |
 | P9-G3 | 2000 seeds | pass |
+| P9-12 | resumable `Content-Range` upload of `hello-blob-resume` completed and GET returned the original bytes | pass |
+| G-27 | denied agent calls store `duration_ms`, `args_hash`, and `request_id` | `empty_and_deny_scopes_block_agent_commands` |
+| G-29 | `g29_standalone_outbox_retention_archives_then_prunes` restores the append-only trigger | pass |

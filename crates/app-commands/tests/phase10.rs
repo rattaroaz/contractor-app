@@ -524,5 +524,5 @@ fn p10_schema_28_fixture_migrates_with_real_writer() {
     }
     assert_eq!(ca_storage_sqlite::schema_version(db.conn()).unwrap(), 28);
     ca_storage_sqlite::migrate(db.conn_mut(), &path).unwrap();
-    assert_eq!(ca_storage_sqlite::schema_version(db.conn()).unwrap(), 30);
+    assert_eq!(ca_storage_sqlite::schema_version(db.conn()).unwrap(), 31);
 }

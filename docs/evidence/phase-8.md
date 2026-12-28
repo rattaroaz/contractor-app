@@ -50,3 +50,4 @@ Items left unchecked are listed in the pull request Uncertainties section: backe
 | P8-G1 | fmt/clippy/test | 197 passed |
 | P8-G2 | SQLite and PostgreSQL health | recorded |
 | P8-G3 | desktop standalone launch | pass |
+| P8-11 | compiled `ca-server` SQLite `/readyz` used the read pool; schema 31; WAL/FULL pragmas applied on open | pass |

@@ -126,7 +126,12 @@ pub fn run_query(
         "job_cost.alerts" => Ok(Value::Array(named(conn, &scope, "job_alerts", "alert_kind")?)),
         "job_cost.profitability" => profitability(conn, &scope, input),
         "job_cost.snapshots" => Ok(Value::Array(named(conn, &scope, "job_cost_snapshots", "period_month")?)),
-        "billing.list_invoices" => Ok(Value::Array(named(conn, &scope, "invoices", "invoice_number")?)),
+        "billing.list_invoices" => Ok(Value::Array(
+            named(conn, &scope, "invoices", "invoice_number")?
+                .into_iter()
+                .filter(|row| row["approval_status"].as_str().unwrap_or("approved") == "approved")
+                .collect(),
+        )),
         "billing.get_sov" => sov_get(conn, &scope, input),
         "billing.ar_aging" => ar_aging(conn, &scope, input),
         "billing.cash_flow_forecast" => cash_flow(conn, &scope, input),
@@ -1954,6 +1959,7 @@ fn wip_for_job_conn(
                 && row["posted"].as_i64().unwrap_or(0) == 1
                 && row["status"].as_str() != Some("void")
                 && row["invoice_kind"].as_str() != Some("credit_memo")
+                && row["approval_status"].as_str().unwrap_or("approved") == "approved"
         })
         .map(|row| row["total_minor"].as_i64().unwrap_or(0))
         .sum();
@@ -2055,7 +2061,10 @@ fn ar_aging(conn: &ca_storage_sqlite::Connection, scope: &CompanyScope, input: &
     let as_of = input.get("as_of").and_then(|v| v.as_str()).unwrap_or("2026-12-20");
     let mut rows = Vec::new();
     for invoice in named(conn, scope, "invoices", "invoice_number")? {
-        if invoice["posted"].as_i64().unwrap_or(0) != 1 || invoice["status"].as_str() == Some("void") {
+        if invoice["posted"].as_i64().unwrap_or(0) != 1
+            || invoice["status"].as_str() == Some("void")
+            || invoice["approval_status"].as_str().unwrap_or("approved") != "approved"
+        {
             continue;
         }
         let balance = invoice["balance_minor"].as_i64().unwrap_or(0);
@@ -2087,7 +2096,9 @@ fn cash_flow(
 ) -> Result<Value, CommandError> {
     let mut weeks: BTreeMap<String, (i64, i64, i64, i64)> = BTreeMap::new();
     for invoice in named(conn, scope, "invoices", "due_date")? {
-        if invoice["posted"].as_i64().unwrap_or(0) != 1 {
+        if invoice["posted"].as_i64().unwrap_or(0) != 1
+            || invoice["approval_status"].as_str().unwrap_or("approved") != "approved"
+        {
             continue;
         }
         let week = invoice["due_date"].as_str().unwrap_or("2026-12-20")

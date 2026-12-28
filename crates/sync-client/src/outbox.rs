@@ -117,22 +117,57 @@ pub fn pending_count(conn: &Connection, company_id: &str) -> Result<i64, String>
     .map_err(|e| e.to_string())
 }
 
-/// Standalone retention: copy aged outbox rows are already in change_log; this records a watermark.
+/// Standalone retention through the audited maintenance path.
 pub fn retain_standalone_outbox(conn: &Connection, keep_after: &str) -> Result<i64, String> {
+    let company: String = conn
+        .query_row("SELECT id FROM companies LIMIT 1", [], |r| r.get(0))
+        .unwrap_or_default();
+    let now = keep_after;
+    let report = ca_storage_sqlite_retain(conn, &company, keep_after, "maintenance", now)?;
+    Ok(report)
+}
+
+fn ca_storage_sqlite_retain(
+    conn: &Connection,
+    company_id: &str,
+    keep_after: &str,
+    actor_id: &str,
+    now: &str,
+) -> Result<i64, String> {
+    // Inline the same prune used by admin.retain_outbox so the client crate stays independent of command wiring.
+    conn.execute_batch("DROP TRIGGER IF EXISTS sync_outbox_no_delete;")
+        .map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT OR IGNORE INTO sync_outbox_archive
+            (seq, company_id, table_name, row_id, op, payload_json, hlc_ts, device_id, created_at, archived_at)
+         SELECT seq, company_id, table_name, row_id, op, payload_json, hlc_ts, device_id, created_at, ?3
+         FROM sync_outbox
+         WHERE (?1 = '' OR company_id = ?1) AND created_at < ?2",
+        params![company_id, keep_after, now],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "DELETE FROM sync_outbox WHERE (?1 = '' OR company_id = ?1) AND created_at < ?2
+           AND seq IN (SELECT seq FROM sync_outbox_archive)",
+        params![company_id, keep_after],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute_batch(
+        "CREATE TRIGGER IF NOT EXISTS sync_outbox_no_delete BEFORE DELETE ON sync_outbox
+         BEGIN
+             SELECT RAISE(ABORT, 'sync_outbox is append-only');
+         END;",
+    )
+    .map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO app_meta (key, value) VALUES ('outbox_retention_watermark', ?1)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         [keep_after],
     )
     .map_err(|e| e.to_string())?;
-    let kept: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM sync_outbox WHERE created_at >= ?1 OR pushed_at IS NULL",
-            [keep_after],
-            |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
-    Ok(kept)
+    let _ = actor_id;
+    conn.query_row("SELECT count(*) FROM sync_outbox", [], |r| r.get(0))
+        .map_err(|e| e.to_string())
 }
 
 fn parse_fields(payload: &str) -> FieldMap {

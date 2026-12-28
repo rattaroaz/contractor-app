@@ -54,6 +54,10 @@ pub struct Phase7Ui {
     pub selected: usize,
     /// Designer undo stack length marker.
     pub designer_version: i64,
+    /// Designer blocks as (text, x, y, w, h).
+    pub designer_blocks: Vec<(String, f32, f32, f32, f32)>,
+    /// Selected designer block.
+    pub designer_selected: usize,
 }
 
 impl DesktopApp {
@@ -299,6 +303,43 @@ impl DesktopApp {
             && let Ok(rendered) = self.runtime.query("view.render", &json!({"id": view["id"]}))
         {
             ui.label(format!("Showing {}", human(&text(&rendered["kind"]))));
+            let records = rendered["records"]
+                .as_array()
+                .cloned()
+                .or_else(|| rendered["rows"].as_array().cloned())
+                .unwrap_or_default();
+            match rendered["kind"].as_str().unwrap_or("table") {
+                "kanban" => {
+                    ui.horizontal(|ui| {
+                        for record in &records {
+                            ui.group(|ui| {
+                                ui.label(text(&record["display_name"]));
+                                ui.label(text(&record["status"]));
+                            });
+                        }
+                    });
+                }
+                "calendar" | "gantt" => {
+                    for record in &records {
+                        ui.label(format!(
+                            "{}  {} → {}",
+                            text(&record["display_name"]),
+                            text(&record["start_date"]),
+                            text(&record["end_date"])
+                        ));
+                    }
+                }
+                "pivot" => {
+                    ui.label(format!("Pivot rows {}", records.len()));
+                }
+                _ => {
+                    let table: Vec<Vec<String>> = records
+                        .iter()
+                        .map(|record| vec![text(&record["display_name"]), text(&record["status"])])
+                        .collect();
+                    self.draw_phase7_table(ui, &["Name", "Status"], &table, &[false, false]);
+                }
+            }
         }
     }
 
@@ -368,22 +409,76 @@ impl DesktopApp {
             let sub = ui.button("Preview sub");
             self.record_widget(ui, &sub, "Preview sub");
         });
+        ui.horizontal(|ui| {
+            if ui.button("Add block").clicked() {
+                let y = 16.0 + (self.phase7.designer_blocks.len() as f32 * 32.0);
+                self.phase7
+                    .designer_blocks
+                    .push((self.phase7.template_text.clone(), 16.0, y, 240.0, 24.0));
+                self.phase7.designer_version += 1;
+            }
+            if ui.button("Snap selected").clicked()
+                && let Some(block) = self.phase7.designer_blocks.get_mut(self.phase7.designer_selected)
+            {
+                block.1 = (block.1 / 8.0).round() * 8.0;
+                block.2 = (block.2 / 8.0).round() * 8.0;
+            }
+        });
         ui.label(format!("Designer version {}", self.phase7.designer_version));
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(ui.available_width().min(480.0), 160.0), egui::Sense::click());
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().min(480.0), 240.0),
+            egui::Sense::click_and_drag(),
+        );
         ui.painter().rect_stroke(
             rect,
             0.0,
             egui::Stroke::new(1.0, Color32::from_rgb(31, 78, 121)),
             egui::StrokeKind::Inside,
         );
-        ui.painter().text(
-            rect.left_top() + egui::vec2(8.0, 8.0),
-            egui::Align2::LEFT_TOP,
-            &self.phase7.template_text,
-            egui::FontId::proportional(14.0),
-            ui.visuals().text_color(),
-        );
+        if self.phase7.designer_blocks.is_empty() && !self.phase7.template_text.is_empty() {
+            self.phase7
+                .designer_blocks
+                .push((self.phase7.template_text.clone(), 16.0, 16.0, 240.0, 24.0));
+        }
+        for (index, block) in self.phase7.designer_blocks.iter().enumerate() {
+            let block_rect = egui::Rect::from_min_size(
+                rect.left_top() + egui::vec2(block.1, block.2),
+                egui::vec2(block.3, block.4),
+            );
+            let stroke = if index == self.phase7.designer_selected {
+                egui::Stroke::new(2.0, Color32::from_rgb(31, 78, 121))
+            } else {
+                egui::Stroke::new(1.0, Color32::from_rgb(120, 120, 120))
+            };
+            ui.painter()
+                .rect_stroke(block_rect, 0.0, stroke, egui::StrokeKind::Inside);
+            ui.painter().text(
+                block_rect.left_top() + egui::vec2(8.0, 4.0),
+                egui::Align2::LEFT_TOP,
+                &block.0,
+                egui::FontId::proportional(14.0),
+                ui.visuals().text_color(),
+            );
+        }
+        if response.clicked()
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            for (index, block) in self.phase7.designer_blocks.iter().enumerate() {
+                let block_rect = egui::Rect::from_min_size(
+                    rect.left_top() + egui::vec2(block.1, block.2),
+                    egui::vec2(block.3, block.4),
+                );
+                if block_rect.contains(pos) {
+                    self.phase7.designer_selected = index;
+                }
+            }
+        }
+        if response.dragged()
+            && let Some(block) = self.phase7.designer_blocks.get_mut(self.phase7.designer_selected)
+        {
+            block.1 = ((block.1 + response.drag_delta().x) / 8.0).round() * 8.0;
+            block.2 = ((block.2 + response.drag_delta().y) / 8.0).round() * 8.0;
+        }
         self.record_widget(ui, &response, "Page preview");
     }
 

@@ -124,3 +124,4 @@ P7-G4 stays unchecked because the Phase 7 pull request is not merged. There is n
 | P7-G2 | real app screenshots and probes | recorded |
 | P7-G3 | Phase 1–6 tests still pass | 180 passed |
 | P7-G5 | agent schema discovery and staged proposal | transcript |
+| P7-46 | Rhai 1.27.0 sandboxed in `ca-plugin-host`; ADR-0003; `p7_46_rhai_scripts_are_sandboxed` | pass |

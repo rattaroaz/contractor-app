@@ -90,7 +90,7 @@ pub fn handle_line(
     let result = match method {
         "initialize" => json!({
             "protocolVersion": crate::mcp_protocol_version(),
-            "capabilities": {"tools": {}, "resources": {}},
+            "capabilities": {"tools": {}, "resources": {}, "elicitation": {}},
             "serverInfo": {"name": "contractor-app", "version": env!("CARGO_PKG_VERSION")}
         }),
         "ping" => json!({}),

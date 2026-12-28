@@ -164,8 +164,18 @@ fn open_backend(config: &Config) -> Result<Backend, String> {
         let mut store = SqliteStore::open(&config.database).map_err(|e| e.to_string())?;
         store.migrate().map_err(|e| e.to_string())?;
         let db = Db::open(&config.database).map_err(|e| e.to_string())?;
+        let snap = db.pragmas().map_err(|e| e.to_string())?;
+        if snap.synchronous != 2 || snap.foreign_keys != 1 {
+            return Err("SQLite server connection is missing WAL durability pragmas".into());
+        }
+        let readers = Box::new(ca_storage_sqlite::Engine::open(&config.database, 2).map_err(|e| e.to_string())?);
         restrict_secret_file(Path::new(&config.database))?;
-        Ok(Backend::Sqlite { store, db, _lock: lock })
+        Ok(Backend::Sqlite {
+            store,
+            db,
+            readers,
+            _lock: lock,
+        })
     }
 }
 
@@ -253,13 +263,15 @@ fn spawn_workers(state: Arc<AppState>) {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(30));
         loop {
             interval.tick().await;
-            if let Ok(backend) = state.backend.lock()
-                && let Backend::Sqlite { db, .. } = &*backend
+            if let Ok(mut backend) = state.backend.lock()
+                && let Backend::Sqlite { db, readers, .. } = &mut *backend
             {
-                let _ = db.conn().execute(
-                    "UPDATE webhook_deliveries SET status = 'retry' WHERE status = 'queued'",
-                    [],
-                );
+                let _ = readers.with_reader(|conn| {
+                    conn.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))
+                        .map_err(|e| ca_storage_core::StorageError::Engine(e.to_string()))
+                });
+                deliver_webhooks(db);
+                tick_automations(db);
                 let _ = state.events.send("{\"type\":\"tick\"}".into());
             }
         }
@@ -306,4 +318,127 @@ fn init_tracing(level: &str) {
 /// Bind address helper for tests.
 pub fn default_listen() -> SocketAddr {
     "127.0.0.1:8742".parse().unwrap()
+}
+
+fn deliver_webhooks(db: &Db) {
+    let queued: Vec<(String, String, String, String, i64)> = db
+        .conn()
+        .prepare(
+            "SELECT d.id, s.url, d.payload_json, ifnull(s.secret_ref, ''), d.attempts
+             FROM webhook_deliveries d
+             JOIN webhook_subscriptions s ON s.id = d.subscription_id
+             WHERE d.status IN ('queued', 'retry') AND s.is_active = 1 LIMIT 20",
+        )
+        .ok()
+        .and_then(|mut stmt| {
+            stmt.query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+            })
+            .ok()
+            .map(|rows| rows.filter_map(Result::ok).collect())
+        })
+        .unwrap_or_default();
+    for (id, url, payload, secret, attempts) in queued {
+        if !hook_url_allowed(&url) {
+            let _ = db.conn().execute(
+                "UPDATE webhook_deliveries SET status = 'failed', last_error = 'ssrf blocked', attempts = attempts + 1 WHERE id = ?1",
+                [&id],
+            );
+            continue;
+        }
+        let signature = ca_plugin_host::hmac_sha256_hex(secret.as_bytes(), payload.as_bytes());
+        let delivered = ureq_post_signed(&url, &payload, &signature);
+        let status = if delivered {
+            "delivered"
+        } else if attempts + 1 >= 8 {
+            "failed"
+        } else {
+            "retry"
+        };
+        let _ = db.conn().execute(
+            "UPDATE webhook_deliveries SET status = ?1, attempts = attempts + 1, signature = ?2 WHERE id = ?3",
+            rusqlite::params![status, signature, id],
+        );
+        if status == "failed" {
+            let _ = db.conn().execute(
+                "UPDATE webhook_subscriptions SET is_active = 0 WHERE id = (SELECT subscription_id FROM webhook_deliveries WHERE id = ?1)",
+                [&id],
+            );
+        }
+    }
+}
+
+fn tick_automations(db: &mut Db) {
+    let Ok(Some((company, user))) = ca_storage_sqlite::first_company_and_user(db.conn()) else {
+        return;
+    };
+    let Ok(device) = ca_storage_sqlite::install_device_id(db.conn()) else {
+        return;
+    };
+    let Ok(company_id) = ca_core_domain::CompanyId::parse(&company) else {
+        return;
+    };
+    let Ok(actor_id) = ca_core_domain::ActorId::parse(&user) else {
+        return;
+    };
+    let Ok(device_id) = ca_core_domain::DeviceId::parse(&device) else {
+        return;
+    };
+    let actor = ca_core_domain::ActorContext {
+        actor_type: ca_core_domain::ActorType::System,
+        actor_id,
+        company_id,
+        device_id,
+        scopes: ca_core_domain::ScopeSet {
+            allow: vec!["*".into()],
+            deny: Vec::new(),
+        },
+        limits: ca_core_domain::ActorLimits::default(),
+        dry_run: false,
+        idempotency_key: None,
+        request_id: "server-scheduler".into(),
+    };
+    let clock = ca_storage_core::SystemClock;
+    let mut engine = ca_app_commands::AppEngine { db, clock: &clock };
+    let as_of = chrono::Utc::now().date_naive().to_string();
+    let _ = ca_app_commands::CommandBus::new().execute(
+        &mut engine,
+        &actor,
+        "automation.tick",
+        &serde_json::json!({"as_of": as_of}),
+    );
+}
+
+fn hook_url_allowed(url: &str) -> bool {
+    if url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost") || url.starts_with("https://") {
+        let lowered = url.to_ascii_lowercase();
+        if lowered.contains("://10.")
+            || lowered.contains("://192.168.")
+            || lowered.contains("://169.254.")
+            || lowered.contains("://172.16.")
+        {
+            return url.starts_with("https://");
+        }
+        return true;
+    }
+    false
+}
+
+fn ureq_post_signed(url: &str, payload: &str, signature: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let Ok(mut stream) = std::net::TcpStream::connect(host) else {
+        return false;
+    };
+    let request = format!(
+        "POST /{path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nX-CA-Signature: {signature}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+        payload.len()
+    );
+    if std::io::Write::write_all(&mut stream, request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = String::new();
+    std::io::Read::read_to_string(&mut stream, &mut buf).is_ok() && (buf.contains("200") || buf.contains("204"))
 }

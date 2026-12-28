@@ -555,6 +555,11 @@ fn migration_files() -> Vec<(i64, &'static str, &'static str)> {
             "0031_portals_comms.sql",
             include_str!("../../../migrations/pg/0031_portals_comms.sql"),
         ),
+        (
+            32,
+            "0032_maintenance.sql",
+            include_str!("../../../migrations/pg/0032_maintenance.sql"),
+        ),
     ]
 }
 

@@ -6,6 +6,7 @@ mod conn;
 mod crm;
 mod documents;
 mod engine;
+mod maintenance;
 mod migrate;
 mod netfs;
 mod proposals;
@@ -33,13 +34,14 @@ pub use documents::{ensure_install_id, get_document_payload, put_document_payloa
 pub use engine::{
     Engine, QueryTimer, WriteQueue, checkpoint_passive, checkpoint_truncate, integrity_check, quick_check,
 };
+pub use maintenance::{purge_tombstones, retain_standalone_outbox};
 pub use migrate::{Migration, max_supported_schema, migrate, migration_files, refuse_newer_schema, schema_version};
 pub use netfs::refuse_network_path;
 pub use proposals::{
     ProposalRecord, count_calls_since, count_proposals_since, count_recent_calls, event_exists, insert_proposal,
-    insert_tool_call, insert_tool_call_on, install_device_id, list_events, load_agent_limits, load_agent_scopes,
-    load_proposal, logical_snapshot, lookup_idempotency, mark_proposal, resolve_agent, row_hlc, store_idempotency,
-    sum_proposal_amounts_since,
+    insert_tool_call, insert_tool_call_on, insert_tool_call_timed, install_device_id, list_events, load_agent_limits,
+    load_agent_scopes, load_proposal, logical_snapshot, lookup_idempotency, mark_proposal, resolve_agent, row_hlc,
+    store_idempotency, sum_proposal_amounts_since,
 };
 pub use proposals::{financial_total, get_live_company};
 pub use queue::{
@@ -118,3 +120,5 @@ pub const MIGRATION_0028: &str = include_str!("../../../migrations/sqlite/0028_s
 pub const MIGRATION_0029: &str = include_str!("../../../migrations/sqlite/0029_integrations.sql");
 /// Portals and job communications.
 pub const MIGRATION_0030: &str = include_str!("../../../migrations/sqlite/0030_portals_comms.sql");
+/// Tombstone purge, outbox archive, and resumable blob uploads.
+pub const MIGRATION_0031: &str = include_str!("../../../migrations/sqlite/0031_maintenance.sql");

@@ -40,6 +40,12 @@ pub struct Phase5Ui {
     pub zoom: String,
     /// Overlay opacity.
     pub overlay: f32,
+    /// Older plan version for compare.
+    pub compare_old: String,
+    /// Newer plan version for compare.
+    pub compare_new: String,
+    /// Overlay or side-by-side compare.
+    pub compare_mode: String,
     /// Pay run id.
     pub pay_run: String,
     /// Filter trade.
@@ -79,6 +85,9 @@ impl DesktopApp {
         }
         if self.phase5.overlay == 0.0 {
             self.phase5.overlay = 0.5;
+        }
+        if self.phase5.compare_mode.is_empty() {
+            self.phase5.compare_mode = "overlay".into();
         }
         let phases = self
             .runtime
@@ -1252,7 +1261,68 @@ impl DesktopApp {
         let heading = ui.heading("Plan markup");
         self.record_widget(ui, &heading, "Plan markup");
         let docs = rows(self.runtime.query("documents.list", &json!({})));
-        let version = docs.first().map(|d| text(&d["current_version_id"])).unwrap_or_default();
+        let doc_id = docs.first().map(|d| text(&d["id"])).unwrap_or_default();
+        let versions = if doc_id.is_empty() {
+            Vec::new()
+        } else {
+            self.runtime
+                .query("documents.get", &json!({"id": doc_id}))
+                .ok()
+                .and_then(|doc| doc["versions"].as_array().cloned())
+                .unwrap_or_default()
+        };
+        if self.phase5.compare_old.is_empty()
+            && let Some(first) = versions.first()
+        {
+            self.phase5.compare_old = text(&first["id"]);
+        }
+        if self.phase5.compare_new.is_empty() {
+            self.phase5.compare_new = versions
+                .last()
+                .map(|row| text(&row["id"]))
+                .unwrap_or_else(|| docs.first().map(|d| text(&d["current_version_id"])).unwrap_or_default());
+        }
+        ui.horizontal(|ui| {
+            let old_label = ui.label("Old revision");
+            self.record_widget(ui, &old_label, "Old revision");
+            let old = egui::ComboBox::from_id_salt("plan-old")
+                .selected_text(if self.phase5.compare_old.is_empty() {
+                    "Choose".into()
+                } else {
+                    self.phase5.compare_old.clone()
+                })
+                .show_ui(ui, |ui| {
+                    for version in &versions {
+                        let id = text(&version["id"]);
+                        ui.selectable_value(&mut self.phase5.compare_old, id.clone(), id);
+                    }
+                });
+            self.record_widget(ui, &old.response, "Old revision picker");
+            let new_label = ui.label("New revision");
+            self.record_widget(ui, &new_label, "New revision");
+            let new = egui::ComboBox::from_id_salt("plan-new")
+                .selected_text(if self.phase5.compare_new.is_empty() {
+                    "Choose".into()
+                } else {
+                    self.phase5.compare_new.clone()
+                })
+                .show_ui(ui, |ui| {
+                    for version in &versions {
+                        let id = text(&version["id"]);
+                        ui.selectable_value(&mut self.phase5.compare_new, id.clone(), id);
+                    }
+                });
+            self.record_widget(ui, &new.response, "New revision picker");
+            let overlay = ui.selectable_value(&mut self.phase5.compare_mode, "overlay".into(), "Overlay");
+            self.record_widget(ui, &overlay, "Overlay");
+            let side = ui.selectable_value(&mut self.phase5.compare_mode, "side".into(), "Side by side");
+            self.record_widget(ui, &side, "Side by side");
+        });
+        let version = if self.phase5.compare_new.is_empty() {
+            docs.first().map(|d| text(&d["current_version_id"])).unwrap_or_default()
+        } else {
+            self.phase5.compare_new.clone()
+        };
         let anns = if version.is_empty() {
             Vec::new()
         } else {
@@ -1279,8 +1349,10 @@ impl DesktopApp {
             |_, _| {},
         );
         ui.horizontal(|ui| {
-            ui.label("Overlay opacity");
-            ui.add(egui::Slider::new(&mut self.phase5.overlay, 0.0..=1.0));
+            let opacity_label = ui.label("Overlay opacity");
+            self.record_widget(ui, &opacity_label, "Overlay opacity");
+            let slider = ui.add(egui::Slider::new(&mut self.phase5.overlay, 0.0..=1.0));
+            self.record_widget(ui, &slider, "Overlay opacity slider");
         });
         let footer_h = 48.0;
         let height = (ui.available_height() - footer_h).max(120.0);
@@ -1289,6 +1361,54 @@ impl DesktopApp {
             egui::Sense::click_and_drag(),
         );
         ui.painter().rect_filled(rect, 0.0, Color32::from_rgb(240, 240, 240));
+        let opacity = (self.phase5.overlay * 180.0) as u8;
+        if self.phase5.compare_mode == "side" {
+            let mid = rect.center().x;
+            let left = egui::Rect::from_min_max(rect.min, egui::pos2(mid - 4.0, rect.max.y));
+            let right = egui::Rect::from_min_max(egui::pos2(mid + 4.0, rect.min.y), rect.max);
+            ui.painter()
+                .rect_filled(left.shrink(8.0), 0.0, Color32::from_rgba_unmultiplied(180, 40, 40, 160));
+            ui.painter().rect_filled(
+                right.shrink(8.0),
+                0.0,
+                Color32::from_rgba_unmultiplied(40, 80, 180, 160),
+            );
+            ui.painter().text(
+                left.left_top() + egui::vec2(16.0, 16.0),
+                egui::Align2::LEFT_TOP,
+                format!("Old {}", self.phase5.compare_old),
+                egui::FontId::proportional(14.0),
+                Color32::from_rgb(20, 20, 20),
+            );
+            ui.painter().text(
+                right.left_top() + egui::vec2(16.0, 16.0),
+                egui::Align2::LEFT_TOP,
+                format!("New {}", self.phase5.compare_new),
+                egui::FontId::proportional(14.0),
+                Color32::from_rgb(20, 20, 20),
+            );
+        } else {
+            ui.painter().rect_filled(
+                rect.shrink(16.0),
+                0.0,
+                Color32::from_rgba_unmultiplied(180, 40, 40, opacity),
+            );
+            ui.painter().rect_filled(
+                rect.shrink(28.0),
+                0.0,
+                Color32::from_rgba_unmultiplied(40, 80, 180, 180u8.saturating_sub(opacity / 2)),
+            );
+            ui.painter().text(
+                rect.left_top() + egui::vec2(16.0, 16.0),
+                egui::Align2::LEFT_TOP,
+                format!(
+                    "Revision overlay: old {} red / new {} blue",
+                    self.phase5.compare_old, self.phase5.compare_new
+                ),
+                egui::FontId::proportional(14.0),
+                Color32::from_rgb(20, 20, 20),
+            );
+        }
         ui.painter().rect_stroke(
             rect,
             0.0,

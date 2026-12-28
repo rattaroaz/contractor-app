@@ -32,6 +32,7 @@ pub fn apply(uow: &mut SqliteUnitOfWork<'_>, name: &str, input: &Value) -> Resul
         "estimate.create" => create_estimate(uow, input),
         "estimate.add_section" => add_section(uow, input),
         "estimate.add_line" | "estimate.update_line" | "estimate.draft_lines" => upsert_lines(uow, name, input),
+        "estimate.delete_line" => delete_line(uow, input),
         "estimate.set_parameter" => set_parameter(uow, input),
         "estimate.add_option_group" | "estimate.propose_option_group" => add_option_group(uow, input),
         "estimate.select_option" => select_option(uow, input),
@@ -332,6 +333,15 @@ fn upsert_lines(uow: &mut SqliteUnitOfWork<'_>, name: &str, input: &Value) -> Re
         emit(uow, "estimate.lines_drafted", "estimates", estimate_id)?;
     }
     Ok(changes)
+}
+
+fn delete_line(uow: &mut SqliteUnitOfWork<'_>, input: &Value) -> Result<Vec<FieldChange>, CommandError> {
+    let estimate_id = req(input, "estimate_id")?;
+    ensure_editable(uow, estimate_id)?;
+    let id = req(input, "id")?;
+    uow.soft_delete_synced("estimate_lines", id).map_err(conflict)?;
+    recalc(uow, estimate_id)?;
+    Ok(vec![change("estimate_lines", id, "deleted_at", None, Some("deleted"))])
 }
 
 fn set_parameter(uow: &mut SqliteUnitOfWork<'_>, input: &Value) -> Result<Vec<FieldChange>, CommandError> {

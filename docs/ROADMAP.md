@@ -264,7 +264,7 @@ These conventions make the standalone database sync-ready from day one. Every ne
 
 - [x] **G-12** All writes to synced tables go through repository methods inside a `UnitOfWork` transaction that, atomically: (1) writes the business row, (2) bumps `row_version`, sets `updated_at`, `device_id`, `hlc_ts`, (3) appends field-level entries to `change_log`, (4) appends one `sync_outbox` entry with the changed columns. No other code path may write synced tables (enforce with code review and a test that greps for raw `INSERT/UPDATE` outside repositories).
 - [ ] **G-13** Deletes are soft: set `deleted_at` through the same write path; queries exclude soft-deleted rows by default; a purge job (admin-only) may hard-delete tombstones older than the retention window only after **every registered, non-retired device** has acknowledged a cursor past them (per-device acknowledged tombstone cursors, Section 3.2). A device that returns after its tombstones were purged is detected by comparing its cursor with the purge watermark and is forced to do a **full re-snapshot** instead of an incremental pull, so deleted rows are never resurrected.
-- [ ] **G-29** **Outbox retention.** Append-only triggers on `sync_outbox` (P0-41) allow updating only `pushed_at`/`attempts`, so compaction is **logical**: the pusher sends a coalesced view of unpushed entries for the same row and marks the originals pushed, without rewriting them. In standalone mode (no server), pushed entries never exist, so a documented retention job run through a dedicated, audited maintenance path (not app write code) archives or prunes standalone outbox rows older than a configurable window after they have been copied to `change_log` (which remains the permanent history); the local DB must not grow unbounded.
+- [x] **G-29** **Outbox retention.** Append-only triggers on `sync_outbox` (P0-41) allow updating only `pushed_at`/`attempts`, so compaction is **logical**: the pusher sends a coalesced view of unpushed entries for the same row and marks the originals pushed, without rewriting them. In standalone mode (no server), pushed entries never exist, so a documented retention job run through a dedicated, audited maintenance path (not app write code) archives or prunes standalone outbox rows older than a configurable window after they have been copied to `change_log` (which remains the permanent history); the local DB must not grow unbounded.
 
 ---
 ### 3.6 Agent-native invariants (apply from Phase 0 onward)
@@ -282,7 +282,7 @@ AI agents (such as Grok Bot) are first-class users of the app. These invariants 
 - [x] **G-24** **Structured domain events.** Domain events (e.g. `lead.stale`, `coi.expiring`, `margin.eroding`) are written to an append-only `domain_events` table in the same transaction as the change, with a stable event id, type, company, subject, payload JSON, actor, and HLC, so agents can subscribe or be woken reliably.
 - [x] **G-25** **Untrusted content.** Text that agents read from documents, emails, notes, or portal input is data, not instructions. Tool results mark such content as untrusted, and staged proposals always show the human the exact resulting change.
 - [x] **G-26** **Idempotency.** Agent commands accept an `idempotency_key`; retries with the same key and payload return the original result instead of creating duplicates.
-- [ ] **G-27** **Full audit.** Every agent tool call (including denied and dry-run calls) is recorded in `agent_tool_calls` with agent id, tool, argument hash, outcome, proposal id, duration, and request id; secrets and large payloads are redacted.
+- [x] **G-27** **Full audit.** Every agent tool call (including denied and dry-run calls) is recorded in `agent_tool_calls` with agent id, tool, argument hash, outcome, proposal id, duration, and request id; secrets and large payloads are redacted.
 
 ---
 
@@ -1385,7 +1385,7 @@ Each spike is a small program or test in `spikes/craft-probe` that exercises one
 
 #### 8.C SQLite server backend (single-company self-hosting)
 
-- [ ] **P8-11** Server opens its SQLite file with WAL, foreign_keys=ON, busy_timeout, and `synchronous=FULL` (P0-37); one writer queue + read pool (as desktop). The SQLite server backend is single-node/single-writer (Section 2.2).
+- [x] **P8-11** Server opens its SQLite file with WAL, foreign_keys=ON, busy_timeout, and `synchronous=FULL` (P0-37); one writer queue + read pool (as desktop). The SQLite server backend is single-node/single-writer (Section 2.2).
 - [x] **P8-12** Enforce: the server process owns the database file on local disk. On startup, detect network filesystem paths (UNC, SMB/CIFS, NFS) and refuse to start with a clear error message.
 - [x] **P8-13** Enforce single server process per SQLite file with a lock file; second instance exits with explanation.
 - [x] **P8-14** Provide Litestream configuration example replicating the server DB to local disk/S3-compatible storage; document restore procedure; test backup + restore in CI or locally if Litestream is installed (record if not). Document that Litestream is asynchronous DR backup with non-zero RPO, not HA failover.
@@ -1529,7 +1529,7 @@ Each spike is a small program or test in `spikes/craft-probe` that exercises one
 - [x] **P9-09** `GET /sync/pull?cursor=…&limit=…`: returns changes after cursor visible to the user (company + role/record scoping + field-level filtering), next cursor, `has_more`.
 - [ ] **P9-10** Per-role sync scoping: field leads/crew do not receive hidden financial fields (margins, pay rates, client pricing where restricted); scoped-out fields are omitted, not nulled, and clients must not overwrite omitted fields.
 - [x] **P9-11** WebSocket notifications tell connected clients when new `server_seq` exists; clients then pull.
-- [ ] **P9-12** Blob sync: `POST /blobs/{sha256}` (upload if missing, verify hash), `GET /blobs/{sha256}`, `HEAD` existence check; resumable upload for large files.
+- [x] **P9-12** Blob sync: `POST /blobs/{sha256}` (upload if missing, verify hash), `GET /blobs/{sha256}`, `HEAD` existence check; resumable upload for large files.
 
 #### 9.C Merge & conflict rules
 

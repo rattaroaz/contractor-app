@@ -275,6 +275,12 @@ impl DesktopApp {
                         self.search_focus = false;
                     }
                     ui.label(RichText::new("Ctrl+K").size(12.0).color(palette.muted));
+                    if ui.button("Help").clicked() {
+                        self.shortcuts_open = true;
+                    }
+                    if ui.button("About").clicked() {
+                        self.about_open = true;
+                    }
                     if search.changed() || (search.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))) {
                         self.run_search();
                         if !self.search_query.trim().is_empty() {
@@ -453,6 +459,12 @@ impl DesktopApp {
                         }
                     });
                 ui.separator();
+                let review_label = if self.last_pending > 0 {
+                    format!("Review Queue ({})", self.last_pending)
+                } else {
+                    "Review Queue".into()
+                };
+                self.nav_row(ui, palette, Section::Review, &review_label, theme::Icon::Tasks);
                 self.nav_row(ui, palette, Section::Settings, "Settings", theme::Icon::Settings);
             });
     }
@@ -589,7 +601,13 @@ impl DesktopApp {
 
     pub(crate) fn status_bar_text(&mut self) -> String {
         let backup = self.human_backup_label();
-        format!("{}  |  Local Mode  |  Last backup: {backup}", self.company_name)
+        format!(
+            "{}  |  {}  |  {} bytes  |  schema {}  |  Last backup: {backup}",
+            self.company_name,
+            self.runtime.paths.db_path().display(),
+            self.runtime.db_size(),
+            self.runtime.schema()
+        )
     }
 }
 

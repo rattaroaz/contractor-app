@@ -8,7 +8,7 @@ mod pdf;
 mod print;
 mod sheet;
 
-pub use cad::{CadLoader, CraftCadLoader, DrawPrim, DrawingModel};
+pub use cad::{CadLoader, CraftCadLoader, DrawPrim, DrawingModel, dxf_to_dwg};
 pub use docx::{CraftDocx, DocxWriter};
 pub use error::DocError;
 pub use ical::{CalEvent, export_ics, import_ics};

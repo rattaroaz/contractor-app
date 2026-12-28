@@ -69,8 +69,16 @@ impl CommandBus {
         name: &str,
         input: &Value,
     ) -> Result<CommandOutcome, CommandError> {
+        let started = std::time::Instant::now();
         let result = self.execute_inner(engine, actor, name, input);
-        audit_agent_call(engine, actor, name, input, &result);
+        audit_agent_call(
+            engine,
+            actor,
+            name,
+            input,
+            &result,
+            started.elapsed().as_millis() as i64,
+        );
         result
     }
 
@@ -199,6 +207,7 @@ impl QueryBus {
         name: &str,
         input: &Value,
     ) -> Result<Value, CommandError> {
+        let started = std::time::Instant::now();
         let result = (|| {
             let query = find_query(name).ok_or_else(|| CommandError::not_found(format!("unknown query {name}")))?;
             query.authorize(actor)?;
@@ -220,6 +229,7 @@ impl QueryBus {
                 outcome,
                 result.as_ref().err(),
                 None,
+                started.elapsed().as_millis() as i64,
             );
         }
         result
@@ -586,6 +596,7 @@ fn audit_agent_call(
     name: &str,
     input: &Value,
     result: &Result<CommandOutcome, CommandError>,
+    duration_ms: i64,
 ) {
     if actor.actor_type != ActorType::Agent {
         return;
@@ -611,6 +622,7 @@ fn audit_agent_call(
         outcome,
         result.as_ref().err(),
         proposal_id,
+        duration_ms,
     );
 }
 
@@ -624,10 +636,11 @@ fn record_tool_call(
     outcome: &str,
     err: Option<&CommandError>,
     proposal_id: Option<&str>,
+    duration_ms: i64,
 ) -> Result<(), CommandError> {
     let mut ids = ca_core_domain::SystemIdGen;
     let id = ca_core_domain::IdGen::next_v7(&mut ids, clock.now_ms()).to_canonical();
-    ca_storage_sqlite::insert_tool_call(
+    ca_storage_sqlite::insert_tool_call_timed(
         db.conn(),
         &id,
         &actor.company_id.to_canonical(),
@@ -646,6 +659,7 @@ fn record_tool_call(
         proposal_id,
         &actor.request_id,
         &rfc3339(clock.now_ms()),
+        duration_ms,
     )
     .map_err(|e| CommandError::conflict(e.to_string()))
 }

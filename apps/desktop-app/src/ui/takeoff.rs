@@ -1,6 +1,6 @@
 //! Phase 3 plan takeoff viewer and measurement tools.
 
-use eframe::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, ColorImage, Pos2, RichText, Sense, Stroke, TextureHandle, Vec2};
 use serde_json::{Value, json};
 
 use crate::app::{DesktopApp, compute_column_widths, left_cell, truncate_to_width};
@@ -32,6 +32,14 @@ pub struct TakeoffUi {
     pub warning: String,
     /// Cached raster size.
     pub raster: Option<(u32, u32)>,
+    /// Raster pixels for the current PDF sheet.
+    pub raster_rgba: Vec<u8>,
+    /// Cached plan texture.
+    pub texture: Option<TextureHandle>,
+    /// Loaded CAD drawing for DXF/DWG.
+    pub drawing: Option<ca_doc_engine::DrawingModel>,
+    /// Source format of the open plan.
+    pub format: String,
 }
 
 impl DesktopApp {
@@ -185,19 +193,55 @@ impl DesktopApp {
                 self.takeoff_ui.sheet = text(&sheet["id"]);
             }
         }
-        if format == "pdf" {
-            self.takeoff_ui.warning = "Calibrate the sheet before measuring.".into();
-            if let Ok(pdf) = ca_doc_engine::PdfWriter::write_table_page(
-                &ca_doc_engine::CraftPdf,
-                "Plan",
-                &[vec!["10 ft wall".into()]],
-            ) && let Ok(raster) =
-                ca_doc_engine::PdfReader::rasterize_page(&ca_doc_engine::CraftPdf, &pdf, 0, self.takeoff_ui.dpi)
-            {
-                self.takeoff_ui.raster = Some((raster.width, raster.height));
+        self.takeoff_ui.format = format.into();
+        self.takeoff_ui.texture = None;
+        self.takeoff_ui.drawing = None;
+        self.takeoff_ui.raster = None;
+        self.takeoff_ui.raster_rgba.clear();
+        match format {
+            "pdf" => {
+                self.takeoff_ui.warning = "Calibrate the sheet before measuring.".into();
+                if let Ok(pdf) = ca_doc_engine::PdfWriter::write_table_page(
+                    &ca_doc_engine::CraftPdf,
+                    "Sample plan",
+                    &[
+                        vec!["WALLS".into(), "10 ft × 8 ft room".into()],
+                        vec!["Scale".into(), "1/4 in = 1 ft".into()],
+                    ],
+                ) && let Ok(raster) =
+                    ca_doc_engine::PdfReader::rasterize_page(&ca_doc_engine::CraftPdf, &pdf, 0, self.takeoff_ui.dpi)
+                {
+                    self.takeoff_ui.raster = Some((raster.width, raster.height));
+                    self.takeoff_ui.raster_rgba = raster.rgba;
+                }
             }
-        } else {
-            self.takeoff_ui.warning.clear();
+            "dxf" | "dwg" => {
+                let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/plans/sample.dxf");
+                match std::fs::read(&fixture) {
+                    Ok(dxf) => {
+                        let loaded = if format == "dwg" {
+                            ca_doc_engine::dxf_to_dwg(&dxf).and_then(|dwg| {
+                                ca_doc_engine::CadLoader::load_dwg(&ca_doc_engine::CraftCadLoader, &dwg)
+                                    .map(|(_, model)| model)
+                            })
+                        } else {
+                            ca_doc_engine::CadLoader::load_dxf(&ca_doc_engine::CraftCadLoader, &dxf)
+                        };
+                        match loaded {
+                            Ok(model) => {
+                                self.takeoff_ui.drawing = Some(model);
+                                self.takeoff_ui.warning.clear();
+                            }
+                            Err(err) => {
+                                self.takeoff_ui.warning =
+                                    format!("{err}. Export the plan to DXF or PDF and open that file.");
+                            }
+                        }
+                    }
+                    Err(err) => self.takeoff_ui.warning = format!("Could not read sample plan: {err}"),
+                }
+            }
+            _ => {}
         }
     }
 
@@ -261,21 +305,45 @@ impl DesktopApp {
                 egui::FontId::proportional(16.0),
                 ink,
             );
-        } else {
-            painter.line_segment(
-                [
-                    origin + Vec2::new(16.0, 40.0) * self.takeoff_ui.zoom,
-                    origin + Vec2::new(176.0, 40.0) * self.takeoff_ui.zoom,
-                ],
-                Stroke::new(2.0, ink),
-            );
-            painter.text(
-                origin + Vec2::new(16.0, 24.0),
-                egui::Align2::LEFT_TOP,
-                "10 ft sample wall",
-                egui::FontId::proportional(14.0),
-                ink,
-            );
+        } else if let Some((w, h)) = self.takeoff_ui.raster
+            && !self.takeoff_ui.raster_rgba.is_empty()
+        {
+            if self.takeoff_ui.texture.is_none() {
+                let image = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &self.takeoff_ui.raster_rgba);
+                self.takeoff_ui.texture = Some(ui.ctx().load_texture("takeoff-plan", image, Default::default()));
+            }
+            if let Some(texture) = &self.takeoff_ui.texture {
+                let size = Vec2::new(w as f32, h as f32) * self.takeoff_ui.zoom * 0.35;
+                let rect = egui::Rect::from_min_size(origin, size);
+                painter.image(
+                    texture.id(),
+                    rect,
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+        } else if let Some(drawing) = &self.takeoff_ui.drawing {
+            let hidden = self.takeoff_ui.hidden_layers.clone();
+            for entity in &drawing.entities {
+                if hidden.iter().any(|layer| layer == &entity.layer) {
+                    continue;
+                }
+                if entity.points.len() >= 2 {
+                    painter.line_segment(
+                        [
+                            origin
+                                + Vec2::new(entity.points[0].0 as f32, entity.points[0].1 as f32)
+                                    * 16.0
+                                    * self.takeoff_ui.zoom,
+                            origin
+                                + Vec2::new(entity.points[1].0 as f32, entity.points[1].1 as f32)
+                                    * 16.0
+                                    * self.takeoff_ui.zoom,
+                        ],
+                        Stroke::new(2.0, ink),
+                    );
+                }
+            }
         }
         for window in self.takeoff_ui.draft.windows(2) {
             painter.line_segment(

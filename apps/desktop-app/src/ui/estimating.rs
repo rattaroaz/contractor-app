@@ -337,6 +337,16 @@ impl DesktopApp {
                 ui.add_space(8.0);
                 ui.label(text(&item["name"]));
             }
+            ui.add_space(8.0);
+            ui.label("Description");
+            ui.add_space(8.0);
+            ui.label(
+                detail["lines"]
+                    .as_array()
+                    .and_then(|rows| rows.get(self.estimate_ui.row))
+                    .map(|line| text(&line["description"]))
+                    .unwrap_or_default(),
+            );
         });
         if let Some(first) = picker_match
             && ui.button(format!("Use {}", text(&first["name"]))).clicked()
@@ -642,6 +652,9 @@ impl DesktopApp {
             3 => input["unit"] = json!(self.estimate_ui.editor.clone()),
             _ => input["description"] = json!(self.estimate_ui.editor.clone()),
         }
+        if let Ok(detail) = self.runtime.query("estimates.get", &json!({"id": estimate_id})) {
+            self.push_undo(&detail);
+        }
         let _ = self.runtime.command("estimate.update_line", &input);
         self.estimate_ui.editing = false;
         self.estimate_ui.save_status = "Saved".into();
@@ -828,14 +841,51 @@ impl DesktopApp {
         self.estimate_ui.redo.clear();
     }
 
-    fn undo_edit(&mut self, _estimate_id: &str) {
+    fn undo_edit(&mut self, estimate_id: &str) {
+        if let Ok(current) = self.runtime.query("estimates.get", &json!({"id": estimate_id})) {
+            self.estimate_ui.redo.push(current);
+        }
         if let Some(prev) = self.estimate_ui.undo.pop() {
-            self.estimate_ui.redo.push(prev);
+            self.restore_estimate_lines(estimate_id, &prev);
         }
     }
 
-    fn redo_edit(&mut self, _estimate_id: &str) {
-        let _ = self.estimate_ui.redo.pop();
+    fn redo_edit(&mut self, estimate_id: &str) {
+        if let Ok(current) = self.runtime.query("estimates.get", &json!({"id": estimate_id})) {
+            self.estimate_ui.undo.push(current);
+        }
+        if let Some(next) = self.estimate_ui.redo.pop() {
+            self.restore_estimate_lines(estimate_id, &next);
+        }
+    }
+
+    fn restore_estimate_lines(&mut self, estimate_id: &str, detail: &Value) {
+        let wanted = detail["lines"].as_array().cloned().unwrap_or_default();
+        let current = self
+            .runtime
+            .query("estimates.get", &json!({"id": estimate_id}))
+            .ok()
+            .and_then(|value| value["lines"].as_array().cloned())
+            .unwrap_or_default();
+        let wanted_ids: Vec<String> = wanted
+            .iter()
+            .filter_map(|line| line["id"].as_str().map(str::to_string))
+            .collect();
+        for line in &current {
+            if let Some(id) = line["id"].as_str()
+                && !wanted_ids.iter().any(|wanted_id| wanted_id == id)
+            {
+                let _ = self
+                    .runtime
+                    .command("estimate.delete_line", &json!({"estimate_id": estimate_id, "id": id}));
+            }
+        }
+        for line in wanted {
+            let mut input = line.clone();
+            input["estimate_id"] = json!(estimate_id);
+            let _ = self.runtime.command("estimate.update_line", &input);
+        }
+        self.estimate_ui.save_status = "Saved".into();
     }
 }
 

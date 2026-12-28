@@ -442,6 +442,16 @@ fn empty_and_deny_scopes_block_agent_commands() {
         .query_row("SELECT count(*) FROM agent_tool_calls", [], |r| r.get(0))
         .unwrap();
     assert!(calls >= 2);
+    let timed: i64 = engine
+        .db
+        .conn()
+        .query_row(
+            "SELECT count(*) FROM agent_tool_calls WHERE duration_ms IS NOT NULL AND request_id <> '' AND args_hash <> ''",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(timed, calls);
 }
 
 #[test]

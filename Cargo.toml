@@ -91,6 +91,7 @@ clap = { version = "=4.5.48", features = ["derive", "env"] }
 sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres"] }
 axum-server = { version = "=0.8.0", features = ["tls-rustls"] }
 aes-gcm = { version = "=0.10.3" }
+rhai = { version = "=1.27.0", default-features = false, features = ["std"] }
 
 # craft-libs pinned by full commit SHA (docs/craft-libs-pin.md).
 craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "5605b6cfd6592b4dd63af113949449e71cc97851", default-features = false }

@@ -671,7 +671,15 @@ fn draft_message(uow: &mut SqliteUnitOfWork<'_>, name: &str, input: &Value) -> R
 
 fn send_outbox(uow: &mut SqliteUnitOfWork<'_>, input: &Value) -> Result<Vec<FieldChange>, CommandError> {
     if uow.actor().actor_type == ActorType::Agent {
-        return Err(CommandError::forbidden("agents cannot send email or SMS"));
+        let allowed = uow
+            .actor()
+            .scopes
+            .allow
+            .iter()
+            .any(|scope| scope == "comms.auto_send" || scope == "comms.send");
+        if !allowed {
+            return Err(CommandError::forbidden("agents cannot send email or SMS"));
+        }
     }
     let id = req(input, "id")?;
     let row = load(uow, "notification_outbox", id)?;

@@ -42,6 +42,14 @@ pub async fn handle(state: Arc<AppState>, headers: HeaderMap, body: String) -> R
         ));
     }
     let token = bearer(&headers);
+    if token.is_none() {
+        return Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "missing bearer token",
+            request_id,
+        ));
+    }
     if body.len() > ca_agent_mcp::MAX_MESSAGE_BYTES {
         return Err(ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,

@@ -448,6 +448,8 @@ pub fn command_registry() -> Vec<NamedCommand> {
         "sync.clock_accept",
         "sync.clock_rebase",
         "sync.set_offline",
+        "admin.purge_tombstones",
+        "admin.retain_outbox",
         "audit.export_csv",
         "phase10.ensure_defaults",
         "accounting.connect",

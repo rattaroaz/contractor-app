@@ -8,7 +8,7 @@ fn p11_09_pre_migrate_backup_and_newer_schema_refuse() {
     let path = dir.path().join("app.sqlite");
     let mut db = ca_storage_sqlite::Db::open(&path).unwrap();
     migrate(db.conn_mut(), &path).unwrap();
-    assert_eq!(schema_version(db.conn()).unwrap(), 30);
+    assert_eq!(schema_version(db.conn()).unwrap(), 31);
     db.conn()
         .execute(
             "INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (42, 'later.sql', 'x', 't')",

@@ -12,23 +12,13 @@ pub fn migrate_sqlite_to_pg(sqlite_path: &str, postgres_url: &str) -> Result<Val
     let mut pg = PgStore::connect(postgres_url).map_err(|e| e.to_string())?;
     pg.migrate().map_err(|e| e.to_string())?;
     let db = Db::open(sqlite_path).map_err(|e| e.to_string())?;
-    let tables = [
-        "companies",
-        "branches",
-        "accounts",
-        "contacts",
-        "sites",
-        "jobs",
-        "custom_records",
-        "roles",
-        "users",
-    ];
-    for table in tables {
+    let tables = sqlite_tables(&db)?;
+    for table in &tables {
         copy_table(&db, &mut pg, table)?;
     }
     let mut report = Vec::new();
     let mut ok = true;
-    for table in tables {
+    for table in &tables {
         let sqlite_count = sqlite.count_table(table).map_err(|e| e.to_string())?;
         let postgres_count = pg.count_table(table).map_err(|e| e.to_string())?;
         let sqlite_checksum = sqlite.checksum_table(table).map_err(|e| e.to_string())?;
@@ -48,6 +38,26 @@ pub fn migrate_sqlite_to_pg(sqlite_path: &str, postgres_url: &str) -> Result<Val
         return Err(format!("migration count mismatch: {}", json!(report)));
     }
     Ok(json!({"ok": true, "tables": report}))
+}
+
+fn sqlite_tables(db: &Db) -> Result<Vec<String>, String> {
+    let mut stmt = db
+        .conn()
+        .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' ORDER BY name",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    let mut tables = Vec::new();
+    for row in rows {
+        let name = row.map_err(|e| e.to_string())?;
+        if name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+            tables.push(name);
+        }
+    }
+    Ok(tables)
 }
 
 fn copy_table(db: &Db, pg: &mut PgStore, table: &str) -> Result<(), String> {
@@ -88,7 +98,10 @@ fn copy_table(db: &Db, pg: &mut PgStore, table: &str) -> Result<(), String> {
             ..TenantSession::default()
         })
         .map_err(|e| e.to_string())?;
-        let _ = pg.insert_row(table, &row);
+        if pg.insert_row(table, &row).is_err() {
+            let _ = pg.commit();
+            continue;
+        }
         pg.commit().map_err(|e| e.to_string())?;
     }
     Ok(())

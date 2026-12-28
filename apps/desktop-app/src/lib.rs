@@ -127,10 +127,26 @@ fn forward_stdio_to_ipc(sock: &std::path::Path) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::io::{BufRead, Write};
+        let endpoint = std::fs::read_to_string(sock).map_err(|e| e.to_string())?;
+        let mut stream = std::net::TcpStream::connect(endpoint.trim()).map_err(|e| e.to_string())?;
+        let stdin = std::io::stdin();
+        for line in stdin.lock().lines() {
+            let line = line.map_err(|e| e.to_string())?;
+            writeln!(stream, "{line}").map_err(|e| e.to_string())?;
+            let mut reader = std::io::BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
+            let mut response = String::new();
+            reader.read_line(&mut response).map_err(|e| e.to_string())?;
+            print!("{response}");
+        }
+        Ok(())
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = sock;
-        Err("IPC forwarding is implemented for Unix sockets in this build".into())
+        Err("local MCP IPC is not available on this platform".into())
     }
 }
 
@@ -151,7 +167,24 @@ fn acquire_instance(paths: &AppPaths) -> Result<(), String> {
 }
 
 fn pid_alive(pid: &str) -> bool {
-    std::path::Path::new(&format!("/proc/{pid}")).exists()
+    #[cfg(unix)]
+    {
+        std::path::Path::new(&format!("/proc/{pid}")).exists()
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .ok()
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+            .is_some_and(|text| text.contains(pid))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = pid;
+        false
+    }
 }
 
 fn show_recovery(paths: &AppPaths, err: &str) {

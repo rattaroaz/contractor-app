@@ -300,7 +300,41 @@ pub fn insert_tool_call(
     request_id: &str,
     called_at: &str,
 ) -> Result<(), StorageError> {
-    insert_tool_call_on(
+    insert_tool_call_timed(
+        conn,
+        id,
+        company_id,
+        agent_id,
+        tool_name,
+        args_hash,
+        dry_run,
+        outcome,
+        error_code,
+        proposal_id,
+        request_id,
+        called_at,
+        0,
+    )
+}
+
+/// Append one agent tool-call audit row with a measured duration.
+#[allow(clippy::too_many_arguments)]
+pub fn insert_tool_call_timed(
+    conn: &Connection,
+    id: &str,
+    company_id: &str,
+    agent_id: &str,
+    tool_name: &str,
+    args_hash: &str,
+    dry_run: bool,
+    outcome: &str,
+    error_code: Option<&str>,
+    proposal_id: Option<&str>,
+    request_id: &str,
+    called_at: &str,
+    duration_ms: i64,
+) -> Result<(), StorageError> {
+    insert_tool_call_on_timed(
         conn,
         id,
         company_id,
@@ -314,6 +348,7 @@ pub fn insert_tool_call(
         proposal_id,
         request_id,
         called_at,
+        duration_ms,
     )
 }
 
@@ -334,11 +369,47 @@ pub fn insert_tool_call_on(
     request_id: &str,
     called_at: &str,
 ) -> Result<(), StorageError> {
+    insert_tool_call_on_timed(
+        conn,
+        id,
+        company_id,
+        agent_id,
+        transport,
+        tool_name,
+        args_hash,
+        dry_run,
+        outcome,
+        error_code,
+        proposal_id,
+        request_id,
+        called_at,
+        0,
+    )
+}
+
+/// Append one agent tool-call audit row for a named transport with duration.
+#[allow(clippy::too_many_arguments)]
+pub fn insert_tool_call_on_timed(
+    conn: &Connection,
+    id: &str,
+    company_id: &str,
+    agent_id: &str,
+    transport: &str,
+    tool_name: &str,
+    args_hash: &str,
+    dry_run: bool,
+    outcome: &str,
+    error_code: Option<&str>,
+    proposal_id: Option<&str>,
+    request_id: &str,
+    called_at: &str,
+    duration_ms: i64,
+) -> Result<(), StorageError> {
     conn.execute(
         "INSERT INTO agent_tool_calls (
             id, company_id, agent_id, transport, tool_name, args_hash, dry_run, outcome,
             error_code, proposal_id, duration_ms, request_id, called_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?11, ?12)",
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?13, ?11, ?12)",
         params![
             id,
             company_id,
@@ -352,6 +423,7 @@ pub fn insert_tool_call_on(
             proposal_id,
             request_id,
             called_at,
+            duration_ms,
         ],
     )
     .map_err(|e| StorageError::Engine(e.to_string()))?;

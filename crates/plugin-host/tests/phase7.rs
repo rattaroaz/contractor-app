@@ -65,6 +65,34 @@ fn p7_t10_plugin_sandbox_fuel_memory_and_capabilities() {
 }
 
 #[test]
+fn p7_46_rhai_scripts_are_sandboxed() {
+    let mut host = Host;
+    let ok = run_script(
+        "let x = 2 + 3; log(\"sum\"); x",
+        &manifest(&[]),
+        &mut host,
+        &Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(ok.value, json!(5));
+    assert_eq!(ok.logs, vec!["sum".to_string()]);
+    let denied = run_script("fs_read(\"/tmp/x\")", &manifest(&[]), &mut host, &Limits::default());
+    assert!(denied.unwrap_err().to_string().contains("filesystem"));
+    let looped = run_script(
+        "let i = 0; loop { i += 1; }",
+        &manifest(&[]),
+        &mut host,
+        &Limits {
+            fuel: 80,
+            memory_cap: 1024,
+            timeout_ms: 50,
+        },
+    );
+    let err = looped.unwrap_err().to_string();
+    assert!(err.contains("fuel") || err.contains("timed") || err.contains("operations"));
+}
+
+#[test]
 fn webhook_hmac_is_stable() {
     let sig = hmac_sha256_hex(b"secret", b"{\"ok\":true}");
     assert_eq!(sig.len(), 64);

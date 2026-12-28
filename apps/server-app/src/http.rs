@@ -14,6 +14,7 @@ use axum::{Json, Router};
 use ca_storage_core::{Store, TenantSession};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::auth;
@@ -51,7 +52,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/search", get(search))
         .route("/api/v1/proposals", get(list_proposals))
         .route("/api/v1/proposals/{id}/approve", post(approve_proposal))
-        .route("/mcp", post(mcp_post))
+        .route("/mcp", post(mcp_post).get(mcp_get))
+        .route("/oauth/client-metadata", get(client_metadata))
         .route("/.well-known/oauth-protected-resource", get(protected_resource))
         .route("/.well-known/oauth-authorization-server", get(auth_server_meta))
         .route("/oauth/token", post(oauth_token))
@@ -115,7 +117,13 @@ async fn healthz() -> impl IntoResponse {
 async fn readyz(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
     let mut backend = state.backend.lock().expect("lock");
     let health = match &mut *backend {
-        Backend::Sqlite { store, .. } => store.health(),
+        Backend::Sqlite { store, readers, .. } => {
+            let _ = readers.with_reader(|conn| {
+                conn.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))
+                    .map_err(|e| ca_storage_core::StorageError::Engine(e.to_string()))
+            });
+            store.health()
+        }
         Backend::Postgres { store } => store.health(),
     }
     .map_err(|e| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "not_ready", e.to_string(), "readyz"))?;
@@ -404,7 +412,13 @@ async fn put_blob(
             request_id,
         ));
     }
-    let digest = hex::encode(sha2::Sha256::digest(&body));
+    let dir = state.data_dir.join("blobs");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "io", e.to_string(), &request_id))?;
+    if let Some(range) = headers.get("content-range").and_then(|v| v.to_str().ok()) {
+        return resume_blob(&dir, &sha256, range, &body, &request_id);
+    }
+    let digest = hex::encode(Sha256::digest(&body));
     if digest != sha256 {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
@@ -413,12 +427,73 @@ async fn put_blob(
             request_id,
         ));
     }
-    let dir = state.data_dir.join("blobs");
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "io", e.to_string(), &request_id))?;
     std::fs::write(dir.join(&sha256), &body)
         .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "io", e.to_string(), request_id))?;
     Ok(Json(json!({"sha256": sha256, "size": body.len()})))
+}
+
+fn resume_blob(
+    dir: &std::path::Path,
+    sha256: &str,
+    range: &str,
+    body: &[u8],
+    request_id: &str,
+) -> Result<Json<Value>, ApiError> {
+    let parsed = range
+        .strip_prefix("bytes ")
+        .and_then(|rest| rest.split_once('/'))
+        .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "range", "invalid Content-Range", request_id))?;
+    let (span, total) = parsed;
+    let (start, _end) = span
+        .split_once('-')
+        .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "range", "invalid Content-Range", request_id))?;
+    let start: usize = start
+        .parse()
+        .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "range", "invalid Content-Range", request_id))?;
+    let total: usize = total
+        .parse()
+        .map_err(|_| ApiError::new(StatusCode::BAD_REQUEST, "range", "invalid Content-Range", request_id))?;
+    if total > 25 * 1024 * 1024 {
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "blob exceeds 25 MiB",
+            request_id,
+        ));
+    }
+    let part = dir.join(format!("{sha256}.part"));
+    let mut existing = std::fs::read(&part).unwrap_or_default();
+    if existing.len() != start {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "range",
+            "upload offset does not match received bytes",
+            request_id,
+        ));
+    }
+    existing.extend_from_slice(body);
+    std::fs::write(&part, &existing)
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "io", e.to_string(), request_id))?;
+    if existing.len() < total {
+        return Ok(Json(
+            json!({"sha256": sha256, "received": existing.len(), "complete": false}),
+        ));
+    }
+    let digest = hex::encode(Sha256::digest(&existing));
+    if digest != sha256 {
+        let _ = std::fs::remove_file(&part);
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "hash_mismatch",
+            "content hash mismatch",
+            request_id,
+        ));
+    }
+    std::fs::rename(&part, dir.join(sha256))
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "io", e.to_string(), request_id))?;
+    Ok(Json(
+        json!({"sha256": sha256, "size": existing.len(), "complete": true}),
+    ))
 }
 
 async fn head_blob(
@@ -607,6 +682,25 @@ async fn mcp_post(
     mcp::handle(state, headers, body).await
 }
 
+async fn mcp_get() -> impl IntoResponse {
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [(header::ALLOW, "POST")],
+        "Streamable HTTP MCP accepts POST",
+    )
+}
+
+async fn client_metadata(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let host = format!("http://{}", state.config.listen);
+    Json(json!({
+        "client_id": format!("{host}/oauth/client-metadata"),
+        "client_name": "Contractor App MCP",
+        "redirect_uris": [format!("{host}/oauth/callback")],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "token_endpoint_auth_method": "none"
+    }))
+}
+
 async fn protected_resource(State(state): State<Arc<AppState>>) -> Json<Value> {
     let host = format!("http://{}", state.config.listen);
     Json(json!({
@@ -631,14 +725,25 @@ async fn auth_server_meta(State(state): State<Arc<AppState>>) -> Json<Value> {
     }))
 }
 
-async fn oauth_token(Json(body): Json<Value>) -> Json<Value> {
-    let resource = body.get("resource").and_then(|v| v.as_str()).unwrap_or("");
-    Json(json!({
-        "token_type": "Bearer",
-        "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
-        "resource": resource,
-        "note": "LAN deployments may use server-issued agent tokens when no identity provider is configured"
-    }))
+async fn oauth_token(Json(body): Json<Value>) -> impl IntoResponse {
+    let grant = body.get("grant_type").and_then(|v| v.as_str()).unwrap_or("");
+    if grant.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": "invalid_request",
+                "error_description": "grant_type is required. LAN setups use server-issued agent tokens."
+            })),
+        );
+    }
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({
+            "error": "unsupported_grant_type",
+            "error_description": "This server issues agent tokens through the admin CLI. Configure an identity provider before using OAuth grants.",
+            "resource": body.get("resource").cloned().unwrap_or(Value::Null)
+        })),
+    )
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, State(state): State<Arc<AppState>>) -> impl IntoResponse {
@@ -884,5 +989,3 @@ fn human_actor(user: &(String, String, String)) -> ca_core_domain::ActorContext 
             .unwrap_or_else(|_| ca_core_domain::DeviceId::parse("018f3c2a-7b1e-7c3d-8a4b-0123456789ac").unwrap()),
     )
 }
-
-use sha2::Digest;

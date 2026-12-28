@@ -9,7 +9,7 @@ use crate::{
     MIGRATION_0008, MIGRATION_0009, MIGRATION_0010, MIGRATION_0011, MIGRATION_0012, MIGRATION_0013, MIGRATION_0014,
     MIGRATION_0015, MIGRATION_0016, MIGRATION_0017, MIGRATION_0018, MIGRATION_0019, MIGRATION_0020, MIGRATION_0021,
     MIGRATION_0022, MIGRATION_0023, MIGRATION_0024, MIGRATION_0025, MIGRATION_0026, MIGRATION_0027, MIGRATION_0028,
-    MIGRATION_0029, MIGRATION_0030,
+    MIGRATION_0029, MIGRATION_0030, MIGRATION_0031,
 };
 
 /// One forward-only migration.
@@ -175,6 +175,11 @@ pub fn migration_files() -> Vec<Migration> {
             version: 30,
             name: "0030_portals_comms.sql",
             sql: MIGRATION_0030,
+        },
+        Migration {
+            version: 31,
+            name: "0031_maintenance.sql",
+            sql: MIGRATION_0031,
         },
     ]
 }

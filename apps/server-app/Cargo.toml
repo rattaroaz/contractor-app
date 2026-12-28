@@ -24,6 +24,7 @@ ca-storage-sqlite = { workspace = true }
 ca-sync-protocol = { workspace = true }
 ca-sync-client = { workspace = true }
 ca-integrations = { workspace = true }
+ca-plugin-host = { workspace = true }
 axum = { workspace = true }
 axum-server = { workspace = true }
 clap = { workspace = true }

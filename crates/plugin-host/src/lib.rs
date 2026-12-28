@@ -1,7 +1,11 @@
-//! Sandboxed Rhai-subset plugin runtime with fuel, memory, and capability limits.
+//! Sandboxed Rhai plugin runtime with fuel, memory, and capability limits.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
+use std::time::Instant;
 
+use rhai::{Dynamic, Engine, EvalAltResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -92,7 +96,202 @@ pub fn run_script(
     host: &mut dyn HostApi,
     limits: &Limits,
 ) -> Result<RunResult, HostError> {
-    let started = std::time::Instant::now();
+    if looks_like_line_script(source) {
+        return run_line_script(source, manifest, host, limits);
+    }
+    run_rhai(source, manifest, host, limits)
+}
+
+fn looks_like_line_script(source: &str) -> bool {
+    source.lines().any(|raw| {
+        let line = raw.trim();
+        line.starts_with("fs_read ")
+            || line.starts_with("http_get ")
+            || line.starts_with("spawn ")
+            || line.starts_with("log ")
+            || line.starts_with("read ")
+            || line.starts_with("write ")
+            || line.starts_with("alloc ")
+            || line == "crash"
+            || line == "loop forever"
+            || line.starts_with("while true")
+    })
+}
+
+fn run_rhai(
+    source: &str,
+    manifest: &Manifest,
+    host: &mut dyn HostApi,
+    limits: &Limits,
+) -> Result<RunResult, HostError> {
+    let started = Instant::now();
+    let caps: BTreeSet<_> = manifest.capabilities.iter().cloned().collect();
+    let state = Rc::new(RefCell::new(HostState {
+        logs: Vec::new(),
+        caps: caps.clone(),
+        network_hosts: manifest.network_hosts.clone(),
+        error: None,
+        reads: Vec::new(),
+        pending_writes: Vec::new(),
+    }));
+    let mut engine = Engine::new();
+    engine.set_max_operations(limits.fuel);
+    engine.set_max_string_size(limits.memory_cap);
+    engine.set_max_array_size((limits.memory_cap / 8).max(16));
+    engine.set_max_map_size((limits.memory_cap / 16).max(8));
+    engine.set_max_call_levels(32);
+    engine.set_max_expr_depths(64, 32);
+    engine.disable_symbol("eval");
+    let timeout_ms = limits.timeout_ms;
+    engine.on_progress(move |_| {
+        if started.elapsed().as_millis() as u64 > timeout_ms {
+            Some(Dynamic::UNIT)
+        } else {
+            None
+        }
+    });
+
+    {
+        let state = Rc::clone(&state);
+        engine.register_fn("log", move |message: &str| {
+            state.borrow_mut().logs.push(message.to_string());
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        engine.register_fn("fs_read", move |path: &str| -> Result<String, Box<EvalAltResult>> {
+            let mut guard = state.borrow_mut();
+            if !guard.caps.contains("filesystem") {
+                guard.error = Some(HostError::Denied("filesystem capability is required".into()));
+                return Err("filesystem capability is required".into());
+            }
+            Ok(path.to_string())
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        engine.register_fn("http_get", move |url: &str| -> Result<String, Box<EvalAltResult>> {
+            let mut guard = state.borrow_mut();
+            if !guard.caps.contains("network") {
+                guard.error = Some(HostError::Denied("network capability is required".into()));
+                return Err("network capability is required".into());
+            }
+            if !guard.network_hosts.iter().any(|host| url.contains(host)) {
+                guard.error = Some(HostError::Denied("host is not on the allowlist".into()));
+                return Err("host is not on the allowlist".into());
+            }
+            Ok(url.to_string())
+        });
+    }
+    {
+        engine.register_fn("spawn", |_cmd: &str| -> Result<String, Box<EvalAltResult>> {
+            Err("process access is not available".into())
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        engine.register_fn(
+            "read_record",
+            move |entity: &str, id: &str| -> Result<String, Box<EvalAltResult>> {
+                let mut guard = state.borrow_mut();
+                if !guard.caps.contains("read_entities") {
+                    guard.error = Some(HostError::Denied("read_entities capability is required".into()));
+                    return Err("read_entities capability is required".into());
+                }
+                guard.reads.push((entity.to_string(), id.to_string()));
+                Ok(format!("{entity}:{id}"))
+            },
+        );
+    }
+    {
+        let state = Rc::clone(&state);
+        engine.register_fn(
+            "stage_write",
+            move |payload: &str| -> Result<String, Box<EvalAltResult>> {
+                let mut guard = state.borrow_mut();
+                if !guard.caps.contains("write_entities") {
+                    guard.error = Some(HostError::Denied("write_entities capability is required".into()));
+                    return Err("write_entities capability is required".into());
+                }
+                guard.pending_writes.push(payload.to_string());
+                Ok(payload.to_string())
+            },
+        );
+    }
+
+    let value = match engine.eval::<Dynamic>(source) {
+        Ok(value) => dynamic_to_json(value),
+        Err(err) => {
+            if let Some(host_err) = state.borrow_mut().error.take() {
+                return Err(host_err);
+            }
+            let text = err.to_string();
+            if text.contains("operations") || text.contains("progress") {
+                return Err(HostError::Limit("plugin exceeded instruction fuel".into()));
+            }
+            if started.elapsed().as_millis() as u64 > limits.timeout_ms {
+                return Err(HostError::Limit("plugin timed out".into()));
+            }
+            return Err(HostError::Script(text));
+        }
+    };
+    let (logs, reads, pending_writes) = {
+        let guard = state.borrow();
+        (guard.logs.clone(), guard.reads.clone(), guard.pending_writes.clone())
+    };
+    let mut writes = Vec::new();
+    let mut last = value;
+    for (entity, id) in reads {
+        last = host.read_record(&entity, &id).map_err(HostError::Script)?;
+    }
+    for payload in pending_writes {
+        let input: Value = serde_json::from_str(&payload).unwrap_or(json!({"raw": payload}));
+        writes.push(
+            host.stage_write("custom.propose_record", input)
+                .map_err(HostError::Script)?,
+        );
+    }
+    for message in &logs {
+        host.log(message);
+    }
+    Ok(RunResult {
+        logs,
+        writes,
+        value: last,
+    })
+}
+
+struct HostState {
+    logs: Vec<String>,
+    caps: BTreeSet<String>,
+    network_hosts: Vec<String>,
+    error: Option<HostError>,
+    reads: Vec<(String, String)>,
+    pending_writes: Vec<String>,
+}
+
+fn dynamic_to_json(value: Dynamic) -> Value {
+    if value.is_unit() {
+        Value::Null
+    } else if let Ok(flag) = value.as_bool() {
+        json!(flag)
+    } else if let Ok(number) = value.as_int() {
+        json!(number)
+    } else if let Ok(text) = value.clone().into_string() {
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
+    } else {
+        json!(value.to_string())
+    }
+}
+
+fn run_line_script(
+    source: &str,
+    manifest: &Manifest,
+    host: &mut dyn HostApi,
+    limits: &Limits,
+) -> Result<RunResult, HostError> {
+    let started = Instant::now();
     let caps: BTreeSet<_> = manifest.capabilities.iter().cloned().collect();
     let mut fuel = limits.fuel;
     let mut memory = 0usize;

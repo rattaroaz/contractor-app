@@ -109,3 +109,4 @@ P5-G3 stays unchecked because the Phase 5 pull request is not merged. There is n
 | P5-G1 | fmt/clippy/test | pass |
 | P5-G2 | real app screenshots and probes | recorded |
 | P5-G4 | agent safety and Review Queue approval | recorded |
+| P5-51 | compiled desktop `--screen plans` at 1280×800: Old/New revision pickers, Overlay, Side by side, opacity slider; fit_scale 1, overflow 0 | probe |

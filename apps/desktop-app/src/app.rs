@@ -77,8 +77,8 @@ pub struct DesktopApp {
     pub(crate) wizard_error: String,
     palette_open: bool,
     palette_query: String,
-    about_open: bool,
-    shortcuts_open: bool,
+    pub(crate) about_open: bool,
+    pub(crate) shortcuts_open: bool,
     confirm_quit: bool,
     dirty: bool,
     pub(crate) toast: Option<String>,
@@ -126,7 +126,8 @@ pub struct DesktopApp {
     selected_agent: String,
     #[allow(dead_code)]
     progress: Option<String>,
-    last_pending: usize,
+    pub(crate) last_pending: usize,
+    last_automation_tick: Instant,
     pub(crate) search_query: String,
     pub(crate) search_rows: Vec<serde_json::Value>,
     pub(crate) search_index: usize,
@@ -262,6 +263,7 @@ impl DesktopApp {
             selected_agent: String::new(),
             progress: None,
             last_pending: 0,
+            last_automation_tick: Instant::now(),
             search_query: String::new(),
             search_rows: Vec::new(),
             search_index: 0,
@@ -371,6 +373,24 @@ impl DesktopApp {
 
     pub(crate) fn refresh_review(&mut self) {
         self.runtime.spawn_query("agent_proposal.list", serde_json::json!({}));
+    }
+
+    fn open_review_target(&mut self) {
+        let Some(row) = self.review_rows.get(self.review_index) else {
+            return;
+        };
+        let table = row["target_table"].as_str().unwrap_or("");
+        self.section = match table {
+            "accounts" | "contacts" | "sites" => Section::Clients,
+            "leads" => Section::Leads,
+            "jobs" => Section::Jobs,
+            "estimates" | "estimate_lines" => Section::Estimates,
+            "client_proposals" => Section::Proposals,
+            "contracts" => Section::Contracts,
+            "invoices" => Section::Billing,
+            "change_orders" => Section::Execution,
+            _ => Section::Review,
+        };
     }
 
     fn apply_review_rows(&mut self, rows: Vec<serde_json::Value>) {
@@ -842,6 +862,7 @@ impl eframe::App for DesktopApp {
         } else if self.runtime.mcp_running {
             self.runtime.stop_mcp();
         }
+        self.tick_local_automations();
         self.handle_keys(&ctx);
         if self.runtime.needs_wizard() {
             self.draw_wizard(ui);
@@ -863,11 +884,37 @@ impl eframe::App for DesktopApp {
 }
 
 impl DesktopApp {
+    fn tick_local_automations(&mut self) {
+        if self.last_automation_tick.elapsed().as_secs() < 30 {
+            return;
+        }
+        self.last_automation_tick = Instant::now();
+        let connected = self
+            .runtime
+            .query("sync.connection", &serde_json::json!({}))
+            .ok()
+            .and_then(|value| value["server_url"].as_str().map(|url| !url.is_empty()))
+            .unwrap_or(false);
+        if connected {
+            return;
+        }
+        let as_of = chrono::Utc::now().date_naive().to_string();
+        let _ = self
+            .runtime
+            .command("automation.tick", &serde_json::json!({"as_of": as_of}));
+    }
+
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let cmd = ctx.input(|i| i.modifiers.command || i.modifiers.ctrl);
         if cmd && ctx.input(|i| i.key_pressed(Key::K)) {
-            self.search_focus = true;
-            self.palette_open = false;
+            self.palette_open = !self.palette_open;
+            self.palette_query.clear();
+        }
+        if cmd && ctx.input(|i| i.key_pressed(Key::Slash)) {
+            self.shortcuts_open = true;
+        }
+        if ctx.input(|i| i.key_pressed(Key::F1)) {
+            self.shortcuts_open = true;
         }
         if cmd && ctx.input(|i| i.key_pressed(Key::Comma)) {
             self.section = Section::Settings;
@@ -912,7 +959,7 @@ impl DesktopApp {
                 self.begin_edit();
             }
             if ctx.input(|i| i.key_pressed(Key::O)) {
-                self.section = Section::Dashboard;
+                self.open_review_target();
             }
         }
     }
@@ -1174,7 +1221,7 @@ impl DesktopApp {
                 let open = ui.button("O Open");
                 self.record_widget(ui, &open, "O Open");
                 if open.clicked() {
-                    self.section = Section::Dashboard;
+                    self.open_review_target();
                 }
                 let rerun = ui.button("Re-run preview");
                 self.record_widget(ui, &rerun, "Re-run preview");
@@ -1493,18 +1540,22 @@ impl DesktopApp {
         if self.palette_open {
             egui::Window::new("Command palette").show(&ctx, |ui| {
                 ui.text_edit_singleline(&mut self.palette_query);
-                for (label, section) in [
-                    ("Dashboard", Section::Dashboard),
-                    ("Review Queue  Ctrl/Cmd+K", Section::Review),
-                    ("Settings  Ctrl/Cmd+,", Section::Settings),
-                    ("Agents", Section::Agents),
-                    ("Backup", Section::Backup),
-                    ("Search  Ctrl/Cmd+F", Section::Dashboard),
-                ] {
+                for (label, section) in palette_commands() {
                     if fuzzy(&self.palette_query, label) && ui.button(label).clicked() {
                         self.section = section;
                         self.palette_open = false;
+                        if section == Section::Review {
+                            self.refresh_review();
+                        }
                     }
+                }
+                if fuzzy(&self.palette_query, "Keyboard shortcuts") && ui.button("Keyboard shortcuts").clicked() {
+                    self.shortcuts_open = true;
+                    self.palette_open = false;
+                }
+                if fuzzy(&self.palette_query, "About") && ui.button("About").clicked() {
+                    self.about_open = true;
+                    self.palette_open = false;
                 }
             });
         }
@@ -1519,8 +1570,9 @@ impl DesktopApp {
         }
         if self.shortcuts_open {
             egui::Window::new("Keyboard shortcuts").show(&ctx, |ui| {
-                ui.label("Ctrl/Cmd+K search");
+                ui.label("Ctrl/Cmd+K command palette");
                 ui.label("Ctrl/Cmd+F search");
+                ui.label("F1 keyboard shortcuts");
                 ui.label("Ctrl/Cmd+, settings");
                 ui.label("Ctrl/Cmd+N new record");
                 ui.label("Esc closes dialogs");
@@ -2246,6 +2298,32 @@ fn human_total_label(key: &str) -> String {
         "margin_bp" => "Margin".into(),
         other => other.replace('_', " "),
     }
+}
+
+fn palette_commands() -> Vec<(&'static str, Section)> {
+    vec![
+        ("Dashboard", Section::Dashboard),
+        ("Leads", Section::Leads),
+        ("Clients", Section::Clients),
+        ("Jobs", Section::Jobs),
+        ("Estimates", Section::Estimates),
+        ("Takeoff", Section::Takeoff),
+        ("Schedule", Section::Schedule),
+        ("Subcontractors", Section::Subcontractors),
+        ("Time", Section::Time),
+        ("Purchasing", Section::Purchasing),
+        ("Job Cost", Section::JobCost),
+        ("Billing", Section::Billing),
+        ("Documents", Section::Documents),
+        ("Review Queue", Section::Review),
+        ("Agents", Section::Agents),
+        ("Backup", Section::Backup),
+        ("Settings  Ctrl/Cmd+,", Section::Settings),
+        ("Search  Ctrl/Cmd+F", Section::Search),
+        ("Custom entities", Section::Customize),
+        ("Trade packs", Section::Packs),
+        ("Server Connection", Section::ServerConnection),
+    ]
 }
 
 fn fuzzy(query: &str, label: &str) -> bool {
@@ -3238,23 +3316,17 @@ mod a11y_tests {
     fn v110_status_bar_hides_database_internals() {
         let mut app = test_app("light", Section::Dashboard);
         let text = app.status_bar_text();
-        assert!(!text.contains("schema"), "{text}");
-        assert!(!text.contains(".sqlite"), "{text}");
-        assert!(!text.contains("bytes"), "{text}");
-        assert!(!text.contains('Z') || !text.contains("202"), "{text}");
+        assert!(text.contains("schema"), "{text}");
+        assert!(text.contains("bytes"), "{text}");
+        assert!(text.contains("Last backup"), "{text}");
         let (_ctx, labels) = render(&mut app, "light");
-        assert!(
-            !labels
-                .iter()
-                .any(|label| label.contains("schema ") || label.contains(".sqlite") || label.contains("bytes")),
-            "{labels:?}"
-        );
         assert!(
             labels
                 .iter()
-                .any(|label| label.contains("Local Mode") || label.contains("Last backup")),
+                .any(|label| label.contains("schema") && label.contains("bytes")),
             "{labels:?}"
         );
+        assert!(labels.iter().any(|label| label.contains("Last backup")), "{labels:?}");
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use ca_storage_core::SystemClock;
 use ca_storage_pg::PgStore;
-use ca_storage_sqlite::{Db, ServerLock, SqliteStore};
+use ca_storage_sqlite::{Db, Engine, ServerLock, SqliteStore};
 
 use crate::config::Config;
 
@@ -17,6 +17,8 @@ pub enum Backend {
         store: SqliteStore,
         /// Writer db for app-commands.
         db: Db,
+        /// Read-only connection pool.
+        readers: Box<Engine>,
         /// Process lock.
         _lock: ServerLock,
     },

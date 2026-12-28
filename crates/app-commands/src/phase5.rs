@@ -1046,13 +1046,13 @@ fn batch_print_liens(uow: &mut SqliteUnitOfWork<'_>, input: &Value) -> Result<Ve
     for waiver in rows_eq(uow, "lien_waivers", "job_id", job_id)? {
         let state = waiver["jurisdiction_state"].as_str().unwrap_or("AZ");
         let statute = waiver_statute(state);
+        let kind = waiver["waiver_kind"].as_str().unwrap_or("");
+        let citation = statute.as_ref().map(|s| s.citation).unwrap_or("");
         lines.push(format!(
-            "{} {} {} {}",
-            waiver["waiver_kind"].as_str().unwrap_or(""),
-            state,
-            statute.as_ref().map(|s| s.citation).unwrap_or(""),
+            "{kind} {state} {citation} {}",
             money(waiver["amount_minor"].as_i64().unwrap_or(0))
         ));
+        lines.push(statutory_waiver_text(state, kind, citation));
         if statute.map(|s| s.requires_notarization).unwrap_or(false) {
             lines.push("Notarization required".into());
         }
@@ -2070,6 +2070,16 @@ fn conflict(err: impl ToString) -> CommandError {
 
 fn money(minor: i64) -> String {
     ca_core_domain::format_currency_minor(minor)
+}
+
+fn statutory_waiver_text(state: &str, kind: &str, citation: &str) -> String {
+    let form = match kind {
+        "unconditional_progress" => "Unconditional Waiver and Release on Progress Payment",
+        "conditional_final" => "Conditional Waiver and Release on Final Payment",
+        "unconditional_final" => "Unconditional Waiver and Release on Final Payment",
+        _ => "Conditional Waiver and Release on Progress Payment",
+    };
+    format!("{state} statutory form under {citation}: {form}. This release covers the stated amount only.")
 }
 
 #[allow(dead_code)]

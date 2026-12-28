@@ -561,7 +561,59 @@ impl Runtime {
             self.mcp_stop = Some(stop);
             self.mcp_running = true;
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            let endpoint = ca_agent_mcp::endpoint_path(&self.paths.data);
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let (tx, rx) = mpsc::channel::<McpJob>();
+            let stop_thread = stop.clone();
+            std::thread::spawn(move || {
+                let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:0") else {
+                    return;
+                };
+                let _ = listener.set_nonblocking(true);
+                if let Ok(addr) = listener.local_addr() {
+                    let _ = std::fs::write(&endpoint, addr.to_string());
+                }
+                while !stop_thread.load(std::sync::atomic::Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((stream, _)) => {
+                            let _ = stream.set_nonblocking(false);
+                            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                            let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+                            let mut writer = stream;
+                            let mut line = String::new();
+                            while std::io::BufRead::read_line(&mut reader, &mut line).unwrap_or(0) > 0 {
+                                let (reply_tx, reply_rx) = mpsc::channel();
+                                if tx
+                                    .send(McpJob {
+                                        line: line.trim_end().to_string(),
+                                        reply: reply_tx,
+                                    })
+                                    .is_err()
+                                {
+                                    return;
+                                }
+                                if let Ok(response) = reply_rx.recv_timeout(Duration::from_secs(5)) {
+                                    let _ = std::io::Write::write_all(&mut writer, response.as_bytes());
+                                    let _ = std::io::Write::write_all(&mut writer, b"\n");
+                                }
+                                line.clear();
+                            }
+                        }
+                        Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let _ = std::fs::remove_file(endpoint);
+            });
+            self.mcp_rx = Some(rx);
+            self.mcp_stop = Some(stop);
+            self.mcp_running = true;
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             self.mcp_running = false;
         }

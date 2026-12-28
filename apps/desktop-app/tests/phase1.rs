@@ -51,7 +51,7 @@ fn p1_t10_mcp_stdio_lists_and_describes() {
 
 #[test]
 fn p1_t9_ui_smoke_exits_zero() {
-    if std::env::var_os("DISPLAY").is_none() {
+    if !cfg!(windows) && std::env::var_os("DISPLAY").is_none() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();

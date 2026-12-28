@@ -2,6 +2,10 @@
 
 Protocol version: `1`.
 
+## Standalone outbox retention
+
+`sync_outbox` is append-only for application writes. Compaction is logical: the pusher sends a coalesced view and marks originals pushed. In standalone mode, `admin.retain_outbox` is the audited maintenance path. It copies aged rows that already exist in `change_log` into `sync_outbox_archive`, drops the delete trigger for that maintenance transaction, prunes the archived rows, and restores the trigger. `change_log` remains the permanent history.
+
 ## Transport
 
 HTTPS carries push and pull batches. WebSocket `/ws` notifies connected clients that a new `server_seq` exists; clients then pull. gRPC is not used (ADR-0004, ADR-0005).

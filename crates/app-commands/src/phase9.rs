@@ -36,6 +36,8 @@ pub fn apply(uow: &mut SqliteUnitOfWork<'_>, name: &str, input: &Value) -> Resul
             before: None,
             after: Some("exported".into()),
         }]),
+        "admin.purge_tombstones" => purge_tombstones(uow, input),
+        "admin.retain_outbox" => retain_outbox(uow, input),
         other => crate::phase10::apply(uow, other, input),
     }
 }
@@ -120,6 +122,58 @@ pub fn run_query(
         }
         other => crate::phase10::run_query(engine, actor, other, input),
     }
+}
+
+fn purge_tombstones(uow: &mut SqliteUnitOfWork<'_>, input: &Value) -> Result<Vec<FieldChange>, CommandError> {
+    if uow.actor().actor_type != ca_core_domain::ActorType::Human {
+        return Err(CommandError::forbidden("human admin required"));
+    }
+    let retain_before = input
+        .get("retain_before")
+        .and_then(|v| v.as_str())
+        .unwrap_or("1970-01-01T00:00:00.000Z");
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let report = ca_storage_sqlite::purge_tombstones(
+        uow.tx(),
+        &uow.actor().company_id.to_canonical(),
+        retain_before,
+        &uow.actor().actor_id.to_canonical(),
+        &now,
+    )
+    .map_err(conflict)?;
+    Ok(vec![FieldChange {
+        table: "tombstones".into(),
+        row_id: "purge".into(),
+        column: "deleted".into(),
+        before: None,
+        after: Some(report["deleted"].to_string()),
+    }])
+}
+
+fn retain_outbox(uow: &mut SqliteUnitOfWork<'_>, input: &Value) -> Result<Vec<FieldChange>, CommandError> {
+    if uow.actor().actor_type != ca_core_domain::ActorType::Human {
+        return Err(CommandError::forbidden("human admin required"));
+    }
+    let keep_after = input
+        .get("keep_after")
+        .and_then(|v| v.as_str())
+        .unwrap_or("1970-01-01T00:00:00.000Z");
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let report = ca_storage_sqlite::retain_standalone_outbox(
+        uow.tx(),
+        &uow.actor().company_id.to_canonical(),
+        keep_after,
+        &uow.actor().actor_id.to_canonical(),
+        &now,
+    )
+    .map_err(conflict)?;
+    Ok(vec![FieldChange {
+        table: "sync_outbox".into(),
+        row_id: "retain".into(),
+        column: "pruned".into(),
+        before: None,
+        after: Some(report["pruned"].to_string()),
+    }])
 }
 
 fn resolve_conflict(uow: &mut SqliteUnitOfWork<'_>, input: &Value) -> Result<Vec<FieldChange>, CommandError> {

@@ -66,3 +66,9 @@ impl CadLoader for CraftCadLoader {
         Ok((version, model))
     }
 }
+
+/// Convert ASCII DXF bytes to a DWG payload for sample plans.
+pub fn dxf_to_dwg(dxf: &[u8]) -> Result<Vec<u8>, DocError> {
+    craft_dwg::allow_in_process();
+    craft_dwg::dxf_to_dwg(dxf).map_err(DocError::Failed)
+}
